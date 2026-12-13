@@ -63,7 +63,8 @@
         }
       ],
       "./plugins/withReleaseSigning",
-      "expo-asset"
+      "expo-asset",
+      "./plugins/withArm64Only"
     ],
     "scheme": "bouse",
     "backgroundColor": "#0B0B0F",
