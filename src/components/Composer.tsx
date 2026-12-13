@@ -1,7 +1,7 @@
 // The message box: + for photos, files and apps, the words, and the mic or send.
 import { useEffect, useRef, useState } from 'react'
 import { Image, Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native'
-import { mentionOf, useApps } from '../apps'
+import { COMPOSIO_NAME, mentionOf, useApps } from '../apps'
 import { checkFiles, isImage, MAX_FILES, type PickedFile } from '../attachments'
 import { isRtl } from '../content'
 import { pickFiles, type Source } from '../pickers'
@@ -122,12 +122,10 @@ export function Composer({ chat, onProblem, onApps }: { chat: ReturnType<typeof 
         </Springy>)}
       </View>
       <T weight="bold" style={styles.sheetTitle}>Use an app</T>
-      {apps.connected.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.appRow}>
-        {apps.connected.map((app) => <Springy key={app.id} accessibilityRole="button" accessibilityLabel={`Use ${app.name}`} onPress={() => useApp(app.name)} style={styles.app}>
-          <AppLogo slug={app.id} name={app.name} size={46} />
-          <T numberOfLines={1} style={styles.appName}>{app.name}</T>
-        </Springy>)}
-      </ScrollView> : <T style={styles.none}>No apps connected yet.</T>}
+      {apps.composio ? <Springy accessibilityRole="button" accessibilityLabel="Use your Composio apps" onPress={() => useApp(COMPOSIO_NAME)} style={styles.app}>
+        <AppLogo slug="composio" name={COMPOSIO_NAME} size={46} />
+        <T numberOfLines={1} style={styles.appName}>{COMPOSIO_NAME}</T>
+      </Springy> : <T style={styles.none}>Sign in to Composio in Apps to use your apps.</T>}
       <Springy accessibilityRole="button" onPress={() => { setMenu(false); onApps() }} style={styles.more}>
         <Icon name="plug" size={20} />
         <T weight="medium">Connect more apps</T>
@@ -159,7 +157,6 @@ const styles = themed(() => StyleSheet.create({
   choiceIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#2c2c2e', alignItems: 'center', justifyContent: 'center' },
   choiceLabel: { fontSize: 14.5 },
   sheetTitle: { marginTop: 8, fontSize: 15, color: colors.muted },
-  appRow: { gap: 14, paddingVertical: 4 },
   app: { width: 72, alignItems: 'center', gap: 6 },
   appName: { fontSize: 12.5, color: colors.muted },
   none: { color: colors.muted, fontSize: 14.5 },

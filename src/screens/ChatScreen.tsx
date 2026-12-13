@@ -3,8 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Pressable, Share, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Message } from '../api'
-import { mentionOf, useApps } from '../apps'
-import { AppLogo } from '../components/AppLogo'
+import { useApps } from '../apps'
 import { Bubble } from '../components/Bubble'
 import { Composer } from '../components/Composer'
 import { Mascot } from '../components/Mascot'
@@ -46,7 +45,7 @@ export function ChatScreen({ chat, name, onMenu, onApps }: { chat: ReturnType<ty
           contentContainerStyle={[styles.list, { paddingTop: 16, paddingBottom: insets.top + 150 }]}
           renderItem={({ item }) => <Bubble message={item} chatId={chat.chatId} status={item.status === 'writing' ? chat.status : null} thought={item.status === 'writing' ? chat.thought : ''}
             onRetry={item === lastAnswer && !chat.busy && chat.chatId ? chat.regenerate : undefined} onProblem={setProblem} />} />
-          : <Welcome first={first} top={insets.top} onAsk={(text) => chat.ask(text)} connected={apps.connected} onApps={onApps} onUse={(appName) => chat.ask(`${mentionOf(appName)} What can you do for me in ${appName}?`)} />}
+          : <Welcome first={first} top={insets.top} onAsk={(text) => chat.ask(text)} linked={Boolean(apps.composio)} onApps={onApps} />}
 
       {/* The header floats over the conversation, as in the reference layout. */}
       <View pointerEvents="box-none" style={[styles.header, { paddingTop: insets.top + 8 }]}>
@@ -76,7 +75,7 @@ export function ChatScreen({ chat, name, onMenu, onApps }: { chat: ReturnType<ty
   </KeyboardAvoidingView>
 }
 
-function Welcome({ first, top, onAsk, connected, onApps, onUse }: { first: string; top: number; onAsk: (text: string) => void; connected: { id: string; name: string }[]; onApps: () => void; onUse: (name: string) => void }) {
+function Welcome({ first, top, onAsk, linked, onApps }: { first: string; top: number; onAsk: (text: string) => void; linked: boolean; onApps: () => void }) {
   return <View style={[styles.welcome, { paddingTop: top + 150 }]}>
     <Appear style={styles.hello}>
       <T weight="bold" style={styles.helloTitle}>{first ? `Hi ${first}, what should we get done?` : 'What should we get done?'}</T>
@@ -88,10 +87,7 @@ function Welcome({ first, top, onAsk, connected, onApps, onUse }: { first: strin
       </Springy>)}
     </Appear>
     <Appear delay={160} style={styles.appsRow}>
-      {connected.length ? connected.slice(0, 5).map((app) => <Springy key={app.id} accessibilityRole="button" accessibilityLabel={`Use ${app.name}`} onPress={() => onUse(app.name)}>
-        <AppLogo slug={app.id} name={app.name} size={44} />
-      </Springy>) : null}
-      <Springy accessibilityRole="button" accessibilityLabel="Connect apps" onPress={onApps} style={styles.addApp}><Icon name="plug" size={20} /><T weight="medium" style={styles.addAppText}>{connected.length ? 'More apps' : 'Connect apps'}</T></Springy>
+      <Springy accessibilityRole="button" accessibilityLabel={linked ? 'Your apps' : 'Connect apps'} onPress={onApps} style={styles.addApp}><Icon name="plug" size={20} /><T weight="medium" style={styles.addAppText}>{linked ? 'Your apps' : 'Connect apps'}</T></Springy>
     </Appear>
   </View>
 }

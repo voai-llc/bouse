@@ -74,7 +74,10 @@ function Home({ user, settings, onSettings, onSignOut }: { user: User | null; se
   const listed = chats?.find((item) => item.id === chat.chatId)
   const plan = PLANS[String(user?.plan || 'free').toLowerCase()] || user?.plan || 'Free'
 
-  return <AppsProvider><View style={styles.app}>
+  // Connecting an app from the Apps tab asks Bouse for the app's sign-in link in the chat.
+  const askInChat = (text: string) => { setTab('chat'); setMenu(false); chat.ask(text) }
+
+  return <AppsProvider onAsk={askInChat}><View style={styles.app}>
     <Animated.View style={[styles.drawer, { width: drawerWidth, transform: [{ translateX: slide.interpolate({ inputRange: [0, 1], outputRange: [-drawerWidth * 0.3, 0] }) }] }]}>
       <SideMenu tab={tab} chats={chats} error={listError} openId={chat.chatId}
         onTab={show} onNew={() => { chat.newChat(); show('chat') }}

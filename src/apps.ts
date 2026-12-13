@@ -1,10 +1,10 @@
-// The apps Bouse can connect, through Composio. The list is a starting point:
-// any app in Composio's catalogue can be connected by its name ("Any app").
+// The apps Bouse can connect, through the person's own Composio account. The
+// list is a starting point: any app in Composio's catalogue can be named.
 import * as WebBrowser from 'expo-web-browser'
 import { createContext, createElement, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AppState } from 'react-native'
 import * as api from './api'
-import type { AppsStatus, ConnectedApp } from './api'
+import type { AppsStatus, McpServer } from './api'
 
 export type CatalogApp = { slug: string; name: string }
 export const CATALOG: { title: string; apps: CatalogApp[] }[] = [
@@ -67,103 +67,144 @@ export const isConnectLink = (href: string) => {
   try { return /(^|\.)composio\.dev$/i.test(new URL(href).hostname) && new URL(href).protocol === 'https:' } catch { return false }
 }
 
-export type Pending = 'opening' | 'checking'
+// The person's own Composio account, linked to their VOAI account as an MCP server.
+export const COMPOSIO_URL = 'https://connect.composio.dev/mcp'
+export const COMPOSIO_NAME = 'Composio'
+const isComposio = (server: McpServer) => server.host === 'connect.composio.dev'
+
+/** What Bouse asks itself when the person taps Connect on one app. */
+export const connectRequest = (name: string) => `${mentionOf(COMPOSIO_NAME)} Connect my ${name} account. Give me the sign-in link.`
+
+export type Pending = 'opening' | 'checking' | null
 type Apps = {
   status: AppsStatus | null
-  connected: ConnectedApp[]
+  /** The linked Composio account, or null before the person signs in to Composio. */
+  composio: McpServer | null
   error: string
   loading: boolean
-  pending: Record<string, Pending>
+  pending: Pending
   refresh: () => Promise<void>
-  /** Opens the app's sign-in page, then watches for the connection. */
-  connect: (slug: string) => Promise<void>
+  /** Signs in to Composio in the browser, then watches for the link to be saved. */
+  linkComposio: () => Promise<void>
+  unlinkComposio: () => Promise<void>
+  setChanges: (allow: boolean) => Promise<void>
+  /** Connects one app: links Composio first if needed, then asks Bouse for the app's sign-in link. */
+  connect: (name: string) => Promise<void>
   /** Opens a sign-in link the assistant gave in the chat. */
   openLink: (href: string) => Promise<void>
-  isConnected: (slug: string) => boolean
+  opened: Record<string, boolean>
 }
 
 const Context = createContext<Apps | null>(null)
 export const useApps = () => useContext(Context)!
 
-// The server keeps the connected list for a minute, so a new connection is
-// looked for a few times before giving up.
-const CHECK_EVERY = 5000
-const CHECK_FOR = 100_000
+// The server saves the link when the browser returns from Composio, so the list
+// is read again a few times while the person signs in.
+const CHECK_EVERY = 3000
+const CHECK_FOR = 5 * 60_000
 
-export function AppsProvider({ children }: { children: ReactNode }) {
+export function AppsProvider({ children, onAsk }: { children: ReactNode; onAsk: (text: string) => void }) {
   const [status, setStatus] = useState<AppsStatus | null>(null)
-  const [connected, setConnected] = useState<ConnectedApp[]>([])
+  const [composio, setComposio] = useState<McpServer | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
-  const [pending, setPending] = useState<Record<string, Pending>>({})
+  const [pending, setPending] = useState<Pending>(null)
+  const [opened, setOpened] = useState<Record<string, boolean>>({})
   const alive = useRef(true)
-  useEffect(() => () => { alive.current = false }, [])
+  const watching = useRef(0)
+  useEffect(() => () => { alive.current = false; watching.current++ }, [])
+  const ask = useRef(onAsk)
+  ask.current = onAsk
+
+  const read = useCallback(async () => {
+    const list = await api.listServers()
+    const found = list.servers.find(isComposio) || null
+    if (alive.current) setComposio(found)
+    return found
+  }, [])
 
   const refresh = useCallback(async () => {
     try {
       const next = await api.getApps()
       if (!alive.current) return
       setStatus(next)
-      setConnected(next.allowed && next.enabled ? await api.connectedApps() : [])
+      if (next.allowed) await read()
       setError('')
     } catch (failure: any) {
       if (alive.current) setError(failure.message)
     }
     if (alive.current) setLoading(false)
-  }, [])
+  }, [read])
   useEffect(() => { refresh() }, [refresh])
 
-  const mark = (slug: string, value: Pending | null) => setPending((old) => {
-    const next = { ...old }
-    if (value) next[slug] = value
-    else delete next[slug]
-    return next
-  })
+  const planProblem = (failure: any) => (failure.code === 'AI_CHAT_PLAN' || failure.status === 403
+    ? 'Connecting apps is part of VOAI Plus, PRO and Galaxy. You can upgrade on voai.im.'
+    : failure.message)
 
-  // `before` is how many apps were connected when the sign-in page opened.
-  const watch = useCallback(async (slug: string | null, before = 0) => {
-    const until = Date.now() + CHECK_FOR
-    while (alive.current && Date.now() < until) {
-      await new Promise((resolve) => setTimeout(resolve, CHECK_EVERY))
-      if (AppState.currentState !== 'active') continue
-      try {
-        const list = await api.connectedApps()
-        if (!alive.current) return
-        setConnected(list)
-        if (slug ? list.some((app) => app.id === slug) : list.length > before) break
-      } catch { /* tried again in a moment */ }
-    }
-    if (slug) mark(slug, null)
-    refresh()
-  }, [refresh])
-
-  const connect = useCallback(async (slug: string) => {
-    if (!slug) return
-    mark(slug, 'opening')
+  const linkComposio = useCallback(async () => {
+    if (pending) return
+    setPending('opening')
     setError('')
-    let address: string
+    let result: Awaited<ReturnType<typeof api.addServer>>
     try {
-      address = await api.connectApp(slug)
+      result = await api.addServer({ url: COMPOSIO_URL, name: COMPOSIO_NAME, allowChanges: true })
     } catch (failure: any) {
-      mark(slug, null)
-      const plan = failure.code === 'AI_CHAT_PLAN'
-      setError(plan ? 'Connecting apps is part of VOAI Plus, PRO and Galaxy. You can upgrade on voai.im.' : failure.message)
-      throw new Error(plan ? 'Connecting apps needs VOAI Plus or above.' : failure.message)
+      setPending(null)
+      // Already linked: nothing to do but show it.
+      if (failure.status === 409 && (await read().catch(() => null))) return
+      setError(planProblem(failure))
+      throw new Error(planProblem(failure))
     }
-    mark(slug, 'checking')
-    setStatus((old) => (old ? { ...old, enabled: true } : old))
-    await WebBrowser.openBrowserAsync(address).catch(() => {})
-    watch(slug)
-  }, [watch])
+    if (result.server) { setComposio(result.server); setPending(null); return }
+    setPending('checking')
+    await WebBrowser.openBrowserAsync(result.authorizationUrl!).catch(() => {})
+    const mine = ++watching.current
+    const until = Date.now() + CHECK_FOR
+    while (alive.current && watching.current === mine && Date.now() < until) {
+      if (AppState.currentState === 'active') {
+        try { if (await read()) break } catch { /* tried again in a moment */ }
+      }
+      await new Promise((resolve) => setTimeout(resolve, CHECK_EVERY))
+    }
+    if (alive.current && watching.current === mine) setPending(null)
+  }, [pending, read])
+
+  const unlinkComposio = useCallback(async () => {
+    if (!composio) return
+    try {
+      await api.removeServer(composio.id)
+      setComposio(null)
+      setError('')
+    } catch (failure: any) {
+      setError(failure.message)
+    }
+  }, [composio])
+
+  const setChanges = useCallback(async (allow: boolean) => {
+    if (!composio) return
+    const before = composio
+    setComposio({ ...composio, allowChanges: allow })
+    try {
+      await api.updateServer(composio.id, { allowChanges: allow })
+    } catch (failure: any) {
+      setComposio(before)
+      setError(failure.message)
+    }
+  }, [composio])
+
+  const connect = useCallback(async (name: string) => {
+    if (!composio) {
+      await linkComposio()
+      if (!(await read().catch(() => null))) return
+    }
+    ask.current(connectRequest(name))
+  }, [composio, linkComposio, read])
 
   const openLink = useCallback(async (href: string) => {
     if (!isConnectLink(href)) return
-    const before = connected.length
+    setOpened((old) => ({ ...old, [href]: true }))
     await WebBrowser.openBrowserAsync(href).catch(() => {})
-    watch(null, before)
-  }, [watch, connected.length])
+  }, [])
 
-  const isConnected = useCallback((slug: string) => connected.some((app) => app.id === slug), [connected])
-
-  return createElement(Context.Provider, { value: { status, connected, error, loading, pending, refresh, connect, openLink, isConnected } }, children)
+  return createElement(Context.Provider, { value: { status, composio, error, loading, pending, refresh, linkComposio, unlinkComposio, setChanges, connect, openLink, opened } }, children)
 }

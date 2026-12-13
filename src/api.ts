@@ -156,15 +156,16 @@ async function readAnswer(response: Awaited<ReturnType<typeof send>>, onEvent: (
 /** The words in a recording (base64), by ElevenLabs speech to text. */
 export const transcribe = (audio: string, mimeType: string, language: string, signal?: AbortSignal) => json<{ text: string }>('/ai/transcribe', { method: 'POST', body: { audio, mimeType, language }, signal })
 
-// ---- Connected apps (Composio, Plus and up) ----
-// Each VOAI account has its own Composio session on the server, so apps act
-// only for the person who connected them. The Composio key stays on the server.
-export type AppsStatus = { allowed: boolean; available: boolean; enabled: boolean; usage?: { daily?: Allowance; monthly?: Allowance } }
-export type ConnectedApp = { kind: 'app' | 'server'; id: string; name: string; logo?: string }
+// ---- Connected apps: the person's own Composio account, as an MCP server ----
+// Each person signs in to Composio (https://connect.composio.dev/mcp) with their
+// own account; the VOAI server keeps the sign-in and gives the assistant its
+// tools. Apps such as Gmail are then signed in to through Composio, when the
+// assistant first needs them. See "MCP servers added by link" in AI_CHAT.md.
+export type AppsStatus = { allowed: boolean; available: boolean; enabled: boolean }
+export type McpServer = { id: string; name: string; host: string; auth: 'none' | 'token' | 'signin' | 'unreadable'; allowChanges: boolean; createdAt?: string }
 export const getApps = () => json<AppsStatus>('/ai/mcp')
-/** The address where the person signs in to one app, such as "gmail". */
-export const connectApp = async (toolkit: string) => (await json<{ authorizationUrl: string }>('/ai/mcp/connect', { method: 'POST', body: { toolkit } })).authorizationUrl
-export const connectedApps = async () => (await json<{ items: ConnectedApp[] }>('/ai/mcp/mentions')).items.filter((item) => item.kind === 'app')
-export const appTools = async (id: string) => (await json<{ tools: { name: string; description: string }[] }>(`/ai/mcp/mentions/app/${encodeURIComponent(id)}/tools`)).tools
-/** Turns connected apps off for the account and forgets its session. */
-export const disconnectApps = () => json('/ai/mcp', { method: 'DELETE' })
+export const listServers = async () => (await json<{ allowed: boolean; servers: McpServer[] }>('/ai/mcp/servers'))
+/** Adds a server by its link: `{ server }` when ready, or `{ authorizationUrl }` to sign in first. */
+export const addServer = (details: { url: string; name: string; allowChanges: boolean }) => json<{ server?: McpServer; authorizationUrl?: string }>('/ai/mcp/servers', { method: 'POST', body: details })
+export const updateServer = (id: string, change: { allowChanges: boolean }) => json(`/ai/mcp/servers/${encodeURIComponent(id)}`, { method: 'PATCH', body: change })
+export const removeServer = (id: string) => json(`/ai/mcp/servers/${encodeURIComponent(id)}`, { method: 'DELETE' })
