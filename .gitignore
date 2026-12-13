@@ -46,3 +46,4 @@ releases/
 *.jks
 /android
 /ios
+build.log
