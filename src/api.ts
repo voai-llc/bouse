@@ -1,0 +1,170 @@
+// Bouse runs on the VOAI server: VOAI accounts at /api/auth, the assistant at
+// /api/ai and connected apps (Composio) at /api/ai/mcp. See the backend's AI_CHAT.md.
+import { fetch as streamingFetch } from 'expo/fetch'
+import { createEventParser, type AiEvent } from './sse'
+
+export const API_BASE = (process.env.EXPO_PUBLIC_API_URL || 'https://api.voai.im/api').replace(/\/+$/, '')
+export const CHAT_MODEL = 'deepseek-ai/DeepSeek-V4.1-Flash-1017'
+
+export type User = { id: string | number; email: string; name?: string; avatar_url?: string; plan?: string }
+export type Source = { title?: string; url: string }
+export type Attachment = {
+  kind: string
+  name: string
+  size?: number
+  width?: number
+  height?: number
+  title?: string
+  status?: string
+  preview?: string
+  url?: string
+  photos?: Photo[]
+  [key: string]: any
+}
+export type Photo = { file?: string; url?: string; page?: string; author?: string; authorPage?: string; sourcePage?: string; source?: string }
+export type Message = {
+  id: string
+  key?: string
+  role: 'user' | 'assistant'
+  content: string
+  status?: string
+  rating?: 'up' | 'down' | null
+  sources?: Source[]
+  attachments?: Attachment[]
+}
+export type Chat = { id: string; title: string; updatedAt?: string; snippet?: string }
+export type Allowance = { limit: number; used: number; remaining: number; resetAt?: string }
+
+export class ApiError extends Error {
+  status?: number
+  code?: string
+  chatId?: string
+  /** The server itself reported the failure, so the connection was not lost. */
+  answered?: boolean
+  constructor(message: string, details: Partial<ApiError> = {}) {
+    super(message)
+    Object.assign(this, details)
+  }
+}
+
+let token: string | null = null
+let onSignedOut: () => void = () => {}
+export const setToken = (value: string | null) => { token = value }
+export const getToken = () => token
+export const onSessionEnded = (listener: () => void) => { onSignedOut = listener }
+export const authHeaders = (): Record<string, string> => (token ? { Authorization: `Bearer ${token}` } : {})
+
+const OFFLINE = 'Could not reach Bouse. Check your connection and try again.'
+
+async function send(path: string, { method = 'GET', body, signal }: { method?: string; body?: unknown; signal?: AbortSignal } = {}) {
+  const sentWith = token
+  let response: Awaited<ReturnType<typeof streamingFetch>>
+  try {
+    response = await streamingFetch(`${API_BASE}${path}`, {
+      method,
+      signal,
+      headers: { Accept: 'application/json', ...authHeaders(), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    })
+  } catch (error) {
+    if (signal?.aborted) throw error
+    throw new ApiError(OFFLINE)
+  }
+  if (!response.ok) {
+    const data: any = await response.json().catch(() => null)
+    // A refused sign-in attempt is not the end of a session.
+    if (response.status === 401 && sentWith && sentWith === token && !path.startsWith('/auth/login')) {
+      onSignedOut()
+      throw new ApiError('Your session has ended. Sign in again.', { status: 401 })
+    }
+    throw new ApiError(data?.error || `Request failed (${response.status}).`, { status: response.status, code: data?.code, chatId: data?.chatId })
+  }
+  return response
+}
+
+const json = async <T = any>(path: string, options?: Parameters<typeof send>[1]): Promise<T> => (await send(path, options)).json() as Promise<T>
+
+// ---- Accounts ----
+type Session = { token: string; user: User }
+export const login = (email: string, password: string) => json<Session>('/auth/login', { method: 'POST', body: { email, password } })
+export const requestSignupCode = (email: string) => json<{ message: string; emailSent: boolean }>('/auth/request-signup-otp', { method: 'POST', body: { email } })
+export const signup = (details: { email: string; password: string; name: string; otp: string }) => json<Session>('/auth/signup', { method: 'POST', body: details })
+// Google blocks sign-in inside apps, so it happens in the phone's browser and the
+// app asks the server for the result with a one-use secret.
+export const startGoogle = () => json<{ sessionId: string; pollToken: string; authorizationUrl: string; expiresAt: number }>('/auth/google/desktop/start', { method: 'POST', body: {} })
+export const pollGoogle = (sessionId: string, pollToken: string) => json<{ status: string } & Partial<Session>>('/auth/google/desktop/poll', { method: 'POST', body: { sessionId, pollToken } })
+export const getAccount = async () => (await json<{ user: User }>('/auth/me')).user
+
+// ---- Chat ----
+export const listChats = async () => (await json<{ chats: Chat[] }>('/ai/chats?limit=100')).chats
+export const searchChats = async (query: string, signal?: AbortSignal) => (await json<{ chats: Chat[] }>(`/ai/chats?limit=50&q=${encodeURIComponent(query)}`, { signal })).chats
+export const getChat = (id: string, signal?: AbortSignal) => json<{ chat: Chat; messages: Message[]; running?: boolean }>(`/ai/chats/${encodeURIComponent(id)}`, { signal })
+export const renameChat = (id: string, title: string) => json(`/ai/chats/${encodeURIComponent(id)}`, { method: 'PATCH', body: { title } })
+export const deleteChat = (id: string) => json(`/ai/chats/${encodeURIComponent(id)}`, { method: 'DELETE' })
+export const rateMessage = (chatId: string, id: string, rating: 'up' | 'down' | null) => json(`/ai/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(id)}`, { method: 'PATCH', body: { rating } })
+export const stopAnswer = (chatId: string) => json(`/ai/chats/${encodeURIComponent(chatId)}/stop`, { method: 'POST', body: {} })
+export const getLimits = () => json<{ plan: string; daily?: Allowance; monthly?: Allowance; images?: any; documents?: any }>('/ai/limits')
+export type CloudFile = { filename: string; size: number; folder: string; kind: string; modifiedAt?: string }
+export const listFiles = async () => (await json<{ files: CloudFile[] }>('/files')).files
+export const deleteFile = async (name: string) => {
+  const result = await json<{ success?: boolean; error?: string }>(`/files/${encodeURIComponent(name)}`, { method: 'DELETE' })
+  if (result.success === false) throw new ApiError(result.error || 'That file could not be deleted.')
+}
+export const fileUrl = (name: string) => `${API_BASE}/files/download/${encodeURIComponent(name)}`
+
+type Stream = { signal: AbortSignal; onEvent: (event: AiEvent) => void }
+
+export async function streamMessage({ chatId, content, attachments, regenerate, signal, onEvent }: Stream & { chatId: string | null; content: string; attachments?: { name: string; data: string }[]; regenerate?: boolean }) {
+  // `background` keeps the answer being written if the app is put away.
+  const response = await send('/ai/messages', { method: 'POST', signal, body: { ...(chatId ? { chatId } : {}), content, ...(attachments?.length ? { attachments } : {}), model: CHAT_MODEL, search: 'auto', ...(regenerate ? { regenerate } : {}), stream: true, background: true } })
+  return readAnswer(response, onEvent)
+}
+
+/** Follow an answer the server is already writing. */
+export const watchAnswer = async (chatId: string, { signal, onEvent }: Stream) => readAnswer(await send(`/ai/chats/${encodeURIComponent(chatId)}/stream`, { signal }), onEvent)
+
+async function readAnswer(response: Awaited<ReturnType<typeof send>>, onEvent: (event: AiEvent) => void) {
+  const reader = response.body!.getReader()
+  const decoder = new TextDecoder()
+  let done: AiEvent | null = null
+  let failure: ApiError | null = null
+  const parser = createEventParser((event) => {
+    if (failure) return
+    if (event.type === 'error') failure = new ApiError(event.error, { code: event.code, chatId: event.chatId, answered: true })
+    else {
+      if (event.type === 'done') done = event
+      onEvent(event)
+    }
+  })
+  try {
+    for (;;) {
+      const chunk = await reader.read()
+      if (chunk.value) parser.push(decoder.decode(chunk.value, { stream: true }))
+      if (chunk.done) break
+      if (failure) break
+    }
+    parser.end()
+  } finally {
+    reader.cancel().catch(() => {})
+  }
+  if (failure) throw failure
+  if (!done) throw new ApiError('The connection closed before the answer finished.')
+  return done as AiEvent
+}
+
+// ---- Voice typing ----
+/** The words in a recording (base64), by ElevenLabs speech to text. */
+export const transcribe = (audio: string, mimeType: string, language: string, signal?: AbortSignal) => json<{ text: string }>('/ai/transcribe', { method: 'POST', body: { audio, mimeType, language }, signal })
+
+// ---- Connected apps (Composio, Plus and up) ----
+// Each VOAI account has its own Composio session on the server, so apps act
+// only for the person who connected them. The Composio key stays on the server.
+export type AppsStatus = { allowed: boolean; available: boolean; enabled: boolean; usage?: { daily?: Allowance; monthly?: Allowance } }
+export type ConnectedApp = { kind: 'app' | 'server'; id: string; name: string; logo?: string }
+export const getApps = () => json<AppsStatus>('/ai/mcp')
+/** The address where the person signs in to one app, such as "gmail". */
+export const connectApp = async (toolkit: string) => (await json<{ authorizationUrl: string }>('/ai/mcp/connect', { method: 'POST', body: { toolkit } })).authorizationUrl
+export const connectedApps = async () => (await json<{ items: ConnectedApp[] }>('/ai/mcp/mentions')).items.filter((item) => item.kind === 'app')
+export const appTools = async (id: string) => (await json<{ tools: { name: string; description: string }[] }>(`/ai/mcp/mentions/app/${encodeURIComponent(id)}/tools`)).tools
+/** Turns connected apps off for the account and forgets its session. */
+export const disconnectApps = () => json('/ai/mcp', { method: 'DELETE' })

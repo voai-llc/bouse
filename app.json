@@ -1,0 +1,73 @@
+{
+  "expo": {
+    "name": "Bouse",
+    "slug": "bouse",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "android": {
+      "package": "im.voai.bouse",
+      "versionCode": 1,
+      "predictiveBackGestureEnabled": true,
+      "softwareKeyboardLayoutMode": "resize",
+      "adaptiveIcon": {
+        "backgroundColor": "#0B0B0F",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT"
+      ],
+      "allowBackup": false
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Bouse uses the microphone when you speak a message."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Bouse uses the camera when you take a photo to send.",
+          "photosPermission": false
+        }
+      ],
+      "expo-web-browser",
+      "expo-sharing",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 180,
+          "resizeMode": "contain",
+          "backgroundColor": "#0B0B0F"
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "useLegacyPackaging": true,
+            "enableMinifyInReleaseBuilds": false
+          }
+        }
+      ],
+      "./plugins/withReleaseSigning",
+      "expo-asset"
+    ],
+    "scheme": "bouse",
+    "backgroundColor": "#0B0B0F",
+    "platforms": [
+      "android"
+    ]
+  }
+}

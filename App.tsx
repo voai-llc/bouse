@@ -1,0 +1,210 @@
+// Bouse: an assistant in a messaging app, on the VOAI server and VOAI accounts,
+// that works in the person's own apps through Composio.
+import { Geist_400Regular, Geist_500Medium, Geist_600SemiBold, Geist_700Bold, useFonts } from '@expo-google-fonts/geist'
+import * as SplashScreen from 'expo-splash-screen'
+import { StatusBar } from 'expo-status-bar'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Animated, BackHandler, Easing, Keyboard, Pressable, StyleSheet, Switch, useWindowDimensions, View } from 'react-native'
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
+import * as api from './src/api'
+import type { Chat, User } from './src/api'
+import { AppsProvider } from './src/apps'
+import { Appear, reducedMotion, Springy } from './src/components/motion'
+import { Button, Icon, Sheet, T } from './src/components/ui'
+import { clearDownloads } from './src/files'
+import { setVibration } from './src/haptics'
+import { AppsScreen } from './src/screens/AppsScreen'
+import { ChatScreen } from './src/screens/ChatScreen'
+import { FilesScreen } from './src/screens/FilesScreen'
+import { SideMenu, TABS, type Tab } from './src/screens/SideMenu'
+import { SignInScreen } from './src/screens/SignInScreen'
+import { clearSession, loadDrafts, loadSession, loadSettings, saveSession, saveSettings, saveUser, type Settings } from './src/storage'
+import { colors, fonts, themed } from './src/theme'
+import { useChat } from './src/useChat'
+
+SplashScreen.preventAutoHideAsync().catch(() => {})
+
+const PLANS: Record<string, string> = { free: 'Free', plus: 'Plus', pro: 'PRO', galaxy: 'Galaxy' }
+
+/** Everything for a signed-in person. It starts afresh for each sign-in. */
+function Home({ user, settings, onSettings, onSignOut }: { user: User | null; settings: Settings; onSettings: (settings: Settings) => void; onSignOut: () => void }) {
+  const insets = useSafeAreaInsets()
+  const { width } = useWindowDimensions()
+  const [tab, setTab] = useState<Tab>('chat')
+  const [menu, setMenu] = useState(false)
+  const [account, setAccount] = useState(false)
+  const [chats, setChats] = useState<Chat[] | null>(null)
+  const [listError, setListError] = useState('')
+
+  const refresh = useCallback(async () => {
+    try {
+      setChats(await api.listChats())
+      setListError('')
+    } catch (failure: any) {
+      setListError(failure.message)
+    }
+  }, [])
+  const chat = useChat(refresh)
+  useEffect(() => { refresh() }, [refresh])
+
+  // The menu slides in from the left and pushes the app aside.
+  const drawerWidth = Math.min(width * 0.8, 360)
+  const slide = useRef(new Animated.Value(0)).current
+  useEffect(() => {
+    if (menu) Keyboard.dismiss()
+    Animated.timing(slide, { toValue: menu ? 1 : 0, duration: reducedMotion() ? 0 : 260, easing: Easing.bezier(0.2, 0.75, 0.25, 1), useNativeDriver: true }).start()
+  }, [menu])
+
+  const show = (next: Tab) => { Keyboard.dismiss(); setTab(next); setMenu(false) }
+
+  // The phone's back button closes the menu, then returns to the chat, then to a new chat.
+  const back = useRef<() => boolean>(() => false)
+  back.current = () => {
+    if (account) { setAccount(false); return true }
+    if (menu) { setMenu(false); return true }
+    if (tab !== 'chat') { setTab('chat'); return true }
+    if (chat.chatId) { chat.newChat(); return true }
+    return false
+  }
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => back.current())
+    return () => subscription.remove()
+  }, [])
+
+  const listed = chats?.find((item) => item.id === chat.chatId)
+  const plan = PLANS[String(user?.plan || 'free').toLowerCase()] || user?.plan || 'Free'
+
+  return <AppsProvider><View style={styles.app}>
+    <Animated.View style={[styles.drawer, { width: drawerWidth, transform: [{ translateX: slide.interpolate({ inputRange: [0, 1], outputRange: [-drawerWidth * 0.3, 0] }) }] }]}>
+      <SideMenu tab={tab} chats={chats} error={listError} openId={chat.chatId}
+        onTab={show} onNew={() => { chat.newChat(); show('chat') }}
+        onOpen={(id) => { if (id !== chat.chatId) chat.openChat(id); show('chat') }}
+        onDeleted={(id) => { setChats((list) => list?.filter((item) => item.id !== id) ?? null); if (id === chat.chatId) chat.newChat() }}
+        onAccount={() => setAccount(true)} />
+    </Animated.View>
+
+    <Animated.View style={[styles.main, {
+      borderRadius: slide.interpolate({ inputRange: [0, 1], outputRange: [0, 34] }),
+      transform: [{ translateX: slide.interpolate({ inputRange: [0, 1], outputRange: [0, drawerWidth] }) }],
+    }]}>
+      <View style={styles.page}>
+        {/* Each tab stays mounted, so it keeps its place. */}
+        <View style={[styles.fill, tab !== 'chat' && styles.hidden]}>
+          <ChatScreen chat={{ ...chat, title: chat.title || listed?.title || '' }} name={user?.name} onMenu={() => setMenu(true)} onApps={() => show('apps')} />
+        </View>
+        {tab === 'apps' ? <Appear offset={8} style={styles.fill}><AppsScreen /></Appear> : null}
+        {tab === 'files' ? <Appear offset={8} style={styles.fill}><FilesScreen /></Appear> : null}
+      </View>
+      <View style={[styles.tabs, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+        {TABS.map(([key, icon, label]) => <Springy key={key} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: tab === key }} onPress={() => show(key)} style={styles.tab}>
+          <Icon name={icon} size={28} color={tab === key ? colors.text : colors.faint} filled={key === 'chat' && tab === key} />
+        </Springy>)}
+      </View>
+      {menu ? <Pressable accessibilityLabel="Close the menu" onPress={() => setMenu(false)} style={StyleSheet.absoluteFill} /> : null}
+    </Animated.View>
+
+    <Sheet visible={account} onClose={() => setAccount(false)}>
+      <View style={styles.accountHead}>
+        <View style={styles.initial}><T weight="bold" style={styles.initialText}>{(user?.name || user?.email || '?').slice(0, 1).toUpperCase()}</T></View>
+        <View style={styles.fill}>
+          <T weight="bold" numberOfLines={1}>{user?.name || 'Your account'}</T>
+          <T numberOfLines={1} style={styles.muted}>{user?.email}</T>
+        </View>
+        <View style={styles.plan}><T weight="medium" style={styles.planText}>{plan}</T></View>
+      </View>
+      <View style={styles.setting}>
+        <T style={styles.fill}>Vibrate while Bouse writes</T>
+        <Switch value={settings.vibrate !== false} onValueChange={(value) => onSettings({ ...settings, vibrate: value })} trackColor={{ true: colors.mine, false: '#3a3a3c' }} thumbColor="#ffffff" />
+      </View>
+      <T style={styles.muted}>Bouse uses your VOAI account, its plan and its limits.</T>
+      <Button kind="danger" label="Sign out" onPress={() => { setAccount(false); onSignOut() }} />
+    </Sheet>
+  </View></AppsProvider>
+}
+
+export default function App() {
+  const [fontsLoaded, fontError] = useFonts({ Geist_400Regular, Geist_500Medium, Geist_600SemiBold, Geist_700Bold })
+  const [ready, setReady] = useState(false)
+  const [signedIn, setSignedIn] = useState(false)
+  const [user, setUser] = useState<User | null>(null)
+  const [settings, setSettings] = useState<Settings>({})
+  const [notice, setNotice] = useState('')
+  const [step, setStep] = useState<'welcome' | 'login' | 'signup' | 'code'>('welcome')
+
+  const signOut = useCallback(async (message = '') => {
+    api.setToken(null)
+    setNotice(message)
+    setStep('welcome')
+    setSignedIn(false)
+    setUser(null)
+    clearDownloads()
+    await clearSession()
+  }, [])
+
+  useEffect(() => {
+    api.onSessionEnded(() => { signOut('Your session has ended. Sign in again.') })
+    ;(async () => {
+      const [session, saved] = await Promise.all([loadSession(), loadSettings(), loadDrafts()])
+      setSettings(saved)
+      if (session) {
+        api.setToken(session.token)
+        setUser(session.user)
+        setSignedIn(true)
+        // The name or plan may have changed since last time.
+        api.getAccount().then((account) => { setUser(account); saveUser(account) }).catch(() => {})
+      }
+      setReady(true)
+    })()
+  }, [signOut])
+
+  useEffect(() => { setVibration(settings.vibrate !== false) }, [settings.vibrate])
+
+  const shown = ready && (fontsLoaded || Boolean(fontError))
+  useEffect(() => { if (shown) SplashScreen.hideAsync().catch(() => {}) }, [shown])
+
+  const back = useRef<() => boolean>(() => false)
+  back.current = () => {
+    if (signedIn || step === 'welcome') return false
+    setStep(step === 'code' ? 'signup' : 'welcome')
+    return true
+  }
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => back.current())
+    return () => subscription.remove()
+  }, [])
+
+  if (!shown) return null
+
+  return <SafeAreaProvider>
+    <StatusBar style="light" />
+    <View style={styles.app}>
+      <Appear key={signedIn ? 'in' : 'out'} offset={10} style={styles.app}>{signedIn
+        ? <Home key={String(user?.id)} user={user} settings={settings} onSettings={(next) => { setSettings(next); saveSettings(next) }} onSignOut={() => signOut()} />
+        : <SignInScreen step={step} onStep={setStep} notice={notice} onSignedIn={async (token, account) => {
+          await saveSession(token, account)
+          api.setToken(token)
+          setUser(account)
+          setNotice('')
+          setSignedIn(true)
+        }} />}</Appear>
+    </View>
+  </SafeAreaProvider>
+}
+
+const styles = themed(() => StyleSheet.create({
+  app: { flex: 1, backgroundColor: colors.background },
+  fill: { flex: 1 },
+  hidden: { display: 'none' },
+  drawer: { position: 'absolute', left: 0, top: 0, bottom: 0 },
+  main: { flex: 1, backgroundColor: colors.background, overflow: 'hidden' },
+  page: { flex: 1 },
+  tabs: { flexDirection: 'row', justifyContent: 'space-around', paddingTop: 10, backgroundColor: colors.bar },
+  tab: { width: 72, height: 46, alignItems: 'center', justifyContent: 'center' },
+  accountHead: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 6 },
+  initial: { width: 46, height: 46, borderRadius: 23, backgroundColor: colors.bouse, alignItems: 'center', justifyContent: 'center' },
+  initialText: { color: '#2a1a10', fontSize: 20 },
+  muted: { color: colors.muted, fontSize: 14 },
+  plan: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 14, backgroundColor: colors.theirs },
+  planText: { fontSize: 13.5, fontFamily: fonts.medium },
+  setting: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
+}))
