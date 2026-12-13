@@ -93,6 +93,10 @@ type Apps = {
   /** Opens a sign-in link the assistant gave in the chat. */
   openLink: (href: string) => Promise<void>
   opened: Record<string, boolean>
+  /** Each app's status in Composio, by its slug: "active" when connected. */
+  connections: Record<string, string>
+  refreshConnections: () => Promise<void>
+  isConnected: (slug: string) => boolean
 }
 
 const Context = createContext<Apps | null>(null)
@@ -110,18 +114,44 @@ export function AppsProvider({ children, onAsk }: { children: ReactNode; onAsk: 
   const [loading, setLoading] = useState(true)
   const [pending, setPending] = useState<Pending>(null)
   const [opened, setOpened] = useState<Record<string, boolean>>({})
+  const [connections, setConnections] = useState<Record<string, string>>({})
+  const linked = useRef<McpServer | null>(null)
+  linked.current = composio
   const alive = useRef(true)
   const watching = useRef(0)
   useEffect(() => () => { alive.current = false; watching.current++ }, [])
   const ask = useRef(onAsk)
   ask.current = onAsk
 
+  // Which apps are connected in Composio. Apps typed by name are asked about too, once seen.
+  const asked = useRef(new Set(ALL.map((app) => app.slug)))
+  const refreshConnections = useCallback(async () => {
+    const server = linked.current
+    if (!server) { setConnections({}); return }
+    try {
+      const found = await api.composioConnections(server.id, [...asked.current])
+      if (alive.current) setConnections(found)
+    } catch { /* the statuses stay as they were */ }
+  }, [])
+
   const read = useCallback(async () => {
     const list = await api.listServers()
     const found = list.servers.find(isComposio) || null
-    if (alive.current) setComposio(found)
+    if (alive.current) {
+      const was = linked.current
+      linked.current = found
+      setComposio(found)
+      if (found && found.id !== was?.id) refreshConnections()
+      if (!found) setConnections({})
+    }
     return found
-  }, [])
+  }, [refreshConnections])
+
+  // Coming back from signing in to an app in the browser: read the statuses again.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => { if (state === 'active') refreshConnections() })
+    return () => subscription.remove()
+  }, [refreshConnections])
 
   const refresh = useCallback(async () => {
     try {
@@ -155,7 +185,7 @@ export function AppsProvider({ children, onAsk }: { children: ReactNode; onAsk: 
       setError(planProblem(failure))
       throw new Error(planProblem(failure))
     }
-    if (result.server) { setComposio(result.server); setPending(null); return }
+    if (result.server) { await read().catch(() => setComposio(result.server!)); setPending(null); return }
     setPending('checking')
     await WebBrowser.openBrowserAsync(result.authorizationUrl!).catch(() => {})
     const mine = ++watching.current
@@ -173,7 +203,9 @@ export function AppsProvider({ children, onAsk }: { children: ReactNode; onAsk: 
     if (!composio) return
     try {
       await api.removeServer(composio.id)
+      linked.current = null
       setComposio(null)
+      setConnections({})
       setError('')
     } catch (failure: any) {
       setError(failure.message)
@@ -193,6 +225,8 @@ export function AppsProvider({ children, onAsk }: { children: ReactNode; onAsk: 
   }, [composio])
 
   const connect = useCallback(async (name: string) => {
+    const slug = slugOf(name)
+    if (slug) asked.current.add(slug)
     if (!composio) {
       await linkComposio()
       if (!(await read().catch(() => null))) return
@@ -204,7 +238,10 @@ export function AppsProvider({ children, onAsk }: { children: ReactNode; onAsk: 
     if (!isConnectLink(href)) return
     setOpened((old) => ({ ...old, [href]: true }))
     await WebBrowser.openBrowserAsync(href).catch(() => {})
-  }, [])
+    refreshConnections()
+  }, [refreshConnections])
 
-  return createElement(Context.Provider, { value: { status, composio, error, loading, pending, refresh, linkComposio, unlinkComposio, setChanges, connect, openLink, opened } }, children)
+  const isConnected = useCallback((slug: string) => connections[slug] === 'active', [connections])
+
+  return createElement(Context.Provider, { value: { status, composio, error, loading, pending, refresh, linkComposio, unlinkComposio, setChanges, connect, openLink, opened, connections, refreshConnections, isConnected } }, children)
 }

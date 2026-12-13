@@ -21,7 +21,10 @@ const unfinished = (file: Attachment): Attachment => (file.status === 'writing' 
 
 type Running = { abort: AbortController; chatId: string | null; isNew: boolean; spoke?: boolean; received: boolean; started: boolean; saved: boolean; stopped?: boolean }
 
-export function useChat(onListChanged: () => void) {
+/** `onMissing` hears of a chat that no longer exists on the server. */
+export function useChat(onListChanged: () => void, onMissing?: (id: string) => void) {
+  const missing = useRef(onMissing)
+  missing.current = onMissing
   const [chatId, setChatId] = useState<string | null>(null)
   const [title, setTitle] = useState('')
   const [messages, setMessages] = useState<Message[]>([])
@@ -83,7 +86,8 @@ export function useChat(onListChanged: () => void) {
     } catch (failure: any) {
       if (abort.signal.aborted) return
       setLoading(false)
-      setError({ message: failure.message, retry: failure.status === 404 ? null : () => openChat(id) })
+      if (failure.status === 404) { setChatId(null); setTitle(''); missing.current?.(id); return }
+      setError({ message: failure.message, retry: () => openChat(id) })
     }
   }, [leave])
 

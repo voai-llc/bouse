@@ -169,3 +169,5 @@ export const listServers = async () => (await json<{ allowed: boolean; servers: 
 export const addServer = (details: { url: string; name: string; allowChanges: boolean }) => json<{ server?: McpServer; authorizationUrl?: string }>('/ai/mcp/servers', { method: 'POST', body: details })
 export const updateServer = (id: string, change: { allowChanges: boolean }) => json(`/ai/mcp/servers/${encodeURIComponent(id)}`, { method: 'PATCH', body: change })
 export const removeServer = (id: string) => json(`/ai/mcp/servers/${encodeURIComponent(id)}`, { method: 'DELETE' })
+/** For the linked Composio account: each named app's status there ("active" when connected). */
+export const composioConnections = async (id: string, toolkits: string[]) => (await json<{ connections: Record<string, string> }>(`/ai/mcp/servers/${encodeURIComponent(id)}/connections?toolkits=${encodeURIComponent(toolkits.join(','))}`)).connections

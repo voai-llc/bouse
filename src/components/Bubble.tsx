@@ -7,6 +7,7 @@ import { authHeaders, fileUrl, type Attachment, type Message } from '../api'
 import { CATALOG, isConnectLink } from '../apps'
 import { isRtl, plainText, safeLink } from '../content'
 import { shareCloudFile } from '../files'
+import { splitSuggestions } from '../suggestions'
 import { colors, themed } from '../theme'
 import type { Status } from '../useChat'
 import { Answer } from './Answer'
@@ -90,9 +91,9 @@ function Made({ file, chatId, onProblem }: { file: Attachment; chatId: string | 
   return null
 }
 
-export type Actions = { onRetry?: () => void; onProblem: (message: string) => void }
+export type Actions = { onRetry?: () => void; onProblem: (message: string) => void; onSuggest?: (text: string) => void }
 
-export const Bubble = memo(function Bubble({ message, chatId, status, thought, onRetry, onProblem }: Actions & { message: Message; chatId: string | null; status: Status | null; thought: string }) {
+export const Bubble = memo(function Bubble({ message, chatId, status, thought, onRetry, onProblem, onSuggest }: Actions & { message: Message; chatId: string | null; status: Status | null; thought: string }) {
   const [copied, setCopied] = useState(false)
   const copy = (text: string) => Clipboard.setStringAsync(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) }).catch(() => {})
 
@@ -111,14 +112,16 @@ export const Bubble = memo(function Bubble({ message, chatId, status, thought, o
   }
 
   const writing = message.status === 'writing'
+  // Suggested replies are buttons, never text; only the latest answer offers them.
+  const { text, suggestions } = splitSuggestions(message.content || '', writing)
   const made = (message.attachments || []).filter((file) => file.kind !== 'photos')
-  const links = writing ? [] : connectLinks(message.content || '')
+  const links = writing ? [] : connectLinks(text)
   const sources = (message.sources || []).filter((source) => safeLink(source.url))
   return <View style={styles.theirsRow}>
-    {message.content ? <Pressable accessibilityHint="Hold to copy" delayLongPress={400} onLongPress={() => copy(plainText(message.content))} style={styles.theirs}>
-      <Answer content={message.content} />
+    {text.trim() ? <Pressable accessibilityHint="Hold to copy" delayLongPress={400} onLongPress={() => copy(plainText(text))} style={styles.theirs}>
+      <Answer content={text} />
     </Pressable> : null}
-    {writing && (!message.content || status) ? <Writing status={status} thought={thought} /> : null}
+    {writing && (!text.trim() || status) ? <Writing status={status} thought={thought} /> : null}
     {links.map((link) => <Appear key={link.href}><ConnectCard compact slug={link.slug} name={link.name} href={link.href} /></Appear>)}
     {made.map((file, index) => <Appear key={`${index}-${file.kind}`} style={styles.madeRow}><Made file={file} chatId={chatId} onProblem={onProblem} /></Appear>)}
     {sources.length ? <View style={styles.sources}>
@@ -127,6 +130,12 @@ export const Bubble = memo(function Bubble({ message, chatId, status, thought, o
       </Pressable>)}
     </View> : null}
     {message.status && NOTES[message.status] ? <T style={styles.faint}>{NOTES[message.status]}</T> : null}
+    {!writing && onSuggest && suggestions.length ? <View style={styles.suggestions}>
+      {suggestions.map((item) => <Pressable key={item} accessibilityRole="button" accessibilityHint="Sends this message" onPress={() => onSuggest(item)}
+        style={({ pressed }) => [styles.suggestion, pressed && styles.pressed]}>
+        <T style={styles.suggestionText}>{item}</T>
+      </Pressable>)}
+    </View> : null}
     {copied ? <T style={styles.faint}>Copied</T> : null}
     {!writing && onRetry ? <IconButton name="retry" label="Write it again" size={17} color={colors.muted} onPress={onRetry} style={styles.retry} /> : null}
   </View>
@@ -161,4 +170,7 @@ const styles = themed(() => StyleSheet.create({
   source: { maxWidth: 260, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, backgroundColor: colors.theirs },
   sourceText: { fontSize: 13.5, color: colors.muted },
   retry: { marginLeft: 4, marginTop: -4 },
+  suggestions: { gap: 8, alignItems: 'flex-start', marginTop: 2 },
+  suggestion: { borderRadius: 22, borderWidth: 1, borderColor: '#3a3a3e', paddingHorizontal: 16, paddingVertical: 10, maxWidth: '100%' },
+  suggestionText: { fontSize: 15.5, color: colors.text },
 }))

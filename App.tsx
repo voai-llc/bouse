@@ -7,8 +7,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Animated, BackHandler, Easing, Keyboard, Pressable, StyleSheet, Switch, useWindowDimensions, View } from 'react-native'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as api from './src/api'
-import type { Chat, User } from './src/api'
+import type { User } from './src/api'
 import { AppsProvider } from './src/apps'
+import { Fade } from './src/components/Fade'
 import { Appear, reducedMotion, Springy } from './src/components/motion'
 import { Button, Icon, Sheet, T } from './src/components/ui'
 import { clearDownloads } from './src/files'
@@ -18,7 +19,7 @@ import { ChatScreen } from './src/screens/ChatScreen'
 import { FilesScreen } from './src/screens/FilesScreen'
 import { SideMenu, TABS, type Tab } from './src/screens/SideMenu'
 import { SignInScreen } from './src/screens/SignInScreen'
-import { clearSession, loadDrafts, loadSession, loadSettings, saveSession, saveSettings, saveUser, type Settings } from './src/storage'
+import { clearSession, loadChatId, loadDrafts, loadSession, loadSettings, saveChatId, saveSession, saveSettings, saveUser, type Settings } from './src/storage'
 import { colors, fonts, themed } from './src/theme'
 import { useChat } from './src/useChat'
 
@@ -33,19 +34,24 @@ function Home({ user, settings, onSettings, onSignOut }: { user: User | null; se
   const [tab, setTab] = useState<Tab>('chat')
   const [menu, setMenu] = useState(false)
   const [account, setAccount] = useState(false)
-  const [chats, setChats] = useState<Chat[] | null>(null)
-  const [listError, setListError] = useState('')
 
-  const refresh = useCallback(async () => {
-    try {
-      setChats(await api.listChats())
-      setListError('')
-    } catch (failure: any) {
-      setListError(failure.message)
-    }
+  // Everything is one chat. Its id is kept on the phone, and it opens again each time.
+  const chat = useChat(() => {}, () => { saveChatId(null) })
+  const restored = useRef(false)
+  useEffect(() => {
+    loadChatId().then((id) => {
+      restored.current = true
+      if (id && !chat.chatId) chat.openChat(id)
+    })
   }, [])
-  const chat = useChat(refresh)
-  useEffect(() => { refresh() }, [refresh])
+  useEffect(() => { if (restored.current && chat.chatId) saveChatId(chat.chatId) }, [chat.chatId])
+  const deleteChat = async () => {
+    const id = chat.chatId
+    if (chat.busy) chat.stop()
+    if (id) await api.deleteChat(id)
+    await saveChatId(null)
+    chat.newChat()
+  }
 
   // The menu slides in from the left and pushes the app aside.
   const drawerWidth = Math.min(width * 0.8, 360)
@@ -57,13 +63,12 @@ function Home({ user, settings, onSettings, onSignOut }: { user: User | null; se
 
   const show = (next: Tab) => { Keyboard.dismiss(); setTab(next); setMenu(false) }
 
-  // The phone's back button closes the menu, then returns to the chat, then to a new chat.
+  // The phone's back button closes the menu, then returns to the chat, then leaves.
   const back = useRef<() => boolean>(() => false)
   back.current = () => {
     if (account) { setAccount(false); return true }
     if (menu) { setMenu(false); return true }
     if (tab !== 'chat') { setTab('chat'); return true }
-    if (chat.chatId) { chat.newChat(); return true }
     return false
   }
   useEffect(() => {
@@ -71,7 +76,6 @@ function Home({ user, settings, onSettings, onSignOut }: { user: User | null; se
     return () => subscription.remove()
   }, [])
 
-  const listed = chats?.find((item) => item.id === chat.chatId)
   const plan = PLANS[String(user?.plan || 'free').toLowerCase()] || user?.plan || 'Free'
 
   // Connecting an app from the Apps tab asks Bouse for the app's sign-in link in the chat.
@@ -79,11 +83,8 @@ function Home({ user, settings, onSettings, onSignOut }: { user: User | null; se
 
   return <AppsProvider onAsk={askInChat}><View style={styles.app}>
     <Animated.View style={[styles.drawer, { width: drawerWidth, transform: [{ translateX: slide.interpolate({ inputRange: [0, 1], outputRange: [-drawerWidth * 0.3, 0] }) }] }]}>
-      <SideMenu tab={tab} chats={chats} error={listError} openId={chat.chatId}
-        onTab={show} onNew={() => { chat.newChat(); show('chat') }}
-        onOpen={(id) => { if (id !== chat.chatId) chat.openChat(id); show('chat') }}
-        onDeleted={(id) => { setChats((list) => list?.filter((item) => item.id !== id) ?? null); if (id === chat.chatId) chat.newChat() }}
-        onAccount={() => setAccount(true)} />
+      <SideMenu tab={tab} name={user?.name} hasChat={Boolean(chat.chatId || chat.messages.length)} onTab={show}
+        onDeleteChat={async () => { await deleteChat(); show('chat') }} onAccount={() => setAccount(true)} />
     </Animated.View>
 
     <Animated.View style={[styles.main, {
@@ -93,10 +94,11 @@ function Home({ user, settings, onSettings, onSignOut }: { user: User | null; se
       <View style={styles.page}>
         {/* Each tab stays mounted, so it keeps its place. */}
         <View style={[styles.fill, tab !== 'chat' && styles.hidden]}>
-          <ChatScreen chat={{ ...chat, title: chat.title || listed?.title || '' }} name={user?.name} onMenu={() => setMenu(true)} onApps={() => show('apps')} />
+          <ChatScreen chat={chat} onMenu={() => setMenu(true)} onApps={() => show('apps')} />
         </View>
         {tab === 'apps' ? <Appear offset={8} style={styles.fill}><AppsScreen /></Appear> : null}
         {tab === 'files' ? <Appear offset={8} style={styles.fill}><FilesScreen /></Appear> : null}
+        {tab !== 'chat' ? <><Fade from="top" height={insets.top + 26} /><Fade from="bottom" height={30} /></> : null}
       </View>
       <View style={[styles.tabs, { paddingBottom: Math.max(insets.bottom, 10) }]}>
         {TABS.map(([key, icon, label]) => <Springy key={key} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: tab === key }} onPress={() => show(key)} style={styles.tab}>

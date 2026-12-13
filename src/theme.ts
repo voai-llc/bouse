@@ -59,8 +59,8 @@ const dark = {
   mine: '#0a7cff',
   onMine: '#ffffff',
   theirs: '#1f1f21',
-  bouse: '#ffb45c',
-  bouseDeep: '#ff8a3d',
+  bouse: '#a594ff',
+  bouseDeep: '#7d6cf0',
   bar: '#000000',
 }
 
@@ -117,8 +117,8 @@ const light: typeof dark = {
   mine: '#0a7cff',
   onMine: '#ffffff',
   theirs: '#e9e9eb',
-  bouse: '#ffb45c',
-  bouseDeep: '#ff8a3d',
+  bouse: '#a594ff',
+  bouseDeep: '#7d6cf0',
   bar: '#f2f2f3',
 }
 

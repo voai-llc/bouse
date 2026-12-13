@@ -8,6 +8,8 @@ const TOKEN = 'bouse_token'
 const USER = 'bouse.user'
 const DRAFTS = 'bouse.drafts'
 const SETTINGS = 'bouse.settings'
+// Everything is one chat with Bouse: this is its id, until the person deletes it.
+const CHAT = 'bouse.chat'
 
 async function read<T>(key: string, fallback: T): Promise<T> {
   try {
@@ -37,7 +39,7 @@ export const saveUser = (user: User) => write(USER, user)
 /** Signing out leaves nothing typed behind. */
 export async function clearSession() {
   drafts = {}
-  await Promise.all([SecureStore.deleteItemAsync(TOKEN).catch(() => {}), AsyncStorage.multiRemove([USER, DRAFTS]).catch(() => {})])
+  await Promise.all([SecureStore.deleteItemAsync(TOKEN).catch(() => {}), AsyncStorage.multiRemove([USER, DRAFTS, CHAT]).catch(() => {})])
 }
 
 // Unsent text, one for each chat ('new' for one not started).
@@ -56,3 +58,6 @@ export function setDraft(chatId: string | null, text: string) {
 export type Settings = { vibrate?: boolean; voice?: string }
 export const loadSettings = () => read<Settings>(SETTINGS, {})
 export const saveSettings = (settings: Settings) => write(SETTINGS, settings)
+
+export const loadChatId = () => read<string | null>(CHAT, null)
+export const saveChatId = (id: string | null) => (id ? write(CHAT, id) : AsyncStorage.removeItem(CHAT).catch(() => {}))

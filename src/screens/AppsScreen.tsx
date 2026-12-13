@@ -1,9 +1,9 @@
 // Apps: the person's own Composio account, and the apps they reach through it.
 // Composio has more than a thousand apps, not only the ones listed here.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ActivityIndicator, Linking, RefreshControl, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { CATALOG, useApps } from '../apps'
+import { appName, CATALOG, useApps } from '../apps'
 import { AppLogo } from '../components/AppLogo'
 import { ConnectCard } from '../components/ConnectCard'
 import { Appear, Springy } from '../components/motion'
@@ -52,7 +52,11 @@ export function AppsScreen() {
   const [other, setOther] = useState('')
   const [otherProblem, setOtherProblem] = useState('')
 
+  // Statuses are read again each time the tab opens.
+  useEffect(() => { apps.refreshConnections() }, [])
+
   const words = query.trim().toLowerCase()
+  const active = Object.keys(apps.connections).filter((slug) => apps.connections[slug] === 'active')
   const groups = CATALOG.map((group) => ({ ...group, apps: group.apps.filter((app) => !words || app.name.toLowerCase().includes(words) || app.slug.includes(words)) })).filter((group) => group.apps.length)
   const plan = apps.status && !apps.status.allowed
 
@@ -88,9 +92,14 @@ export function AppsScreen() {
       <TextInput value={query} onChangeText={setQuery} placeholder="Search apps" placeholderTextColor={colors.placeholder} style={styles.searchInput} cursorColor={colors.mine} accessibilityLabel="Search apps" />
     </View>
 
-    {groups.map((group) => <View key={group.title} style={styles.group}>
+    {active.length && !words ? <View style={styles.group}>
+      <T weight="bold" style={styles.groupTitle}>Connected</T>
+      {active.map((slug) => <ConnectCard key={slug} slug={slug} name={appName(slug)} />)}
+    </View> : null}
+
+    {groups.filter((group) => words || group.apps.some((app) => !active.includes(app.slug))).map((group) => <View key={group.title} style={styles.group}>
       <T weight="bold" style={styles.groupTitle}>{group.title}</T>
-      {group.apps.map((app) => <ConnectCard key={app.slug} slug={app.slug} name={app.name} />)}
+      {group.apps.filter((app) => words || !active.includes(app.slug)).map((app) => <ConnectCard key={app.slug} slug={app.slug} name={app.name} />)}
     </View>)}
 
     <View style={styles.group}>
