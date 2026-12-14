@@ -52,7 +52,7 @@ test('words sent meanwhile join at the next step, even after a final answer', as
   const inbox = { take: () => items.splice(0), waiting: () => items.length > 0 }
   const fake = provider([() => { items.push('Actually stop'); return words('Working.') }, () => words('Stopped.')])
   const done = await runAgent({ ...base, fetch: fake.fetch, messages: [{ role: 'user', content: 'Go' }], tools: [], onEvent: () => {}, approve: async () => true, inbox })
-  assert.equal(done.content, 'Working.Stopped.')
+  assert.equal(done.content, 'Working.<next>Stopped.')
   assert.deepEqual(done.turns, [{ at: 8, text: 'Actually stop' }])
   assert.deepEqual(fake.sent[1].messages.slice(-2).map((m: any) => [m.role, m.content]), [['assistant', 'Working.'], ['user', 'Actually stop']])
 })
@@ -99,4 +99,11 @@ test('an answer is saved as several messages, with words sent meanwhile and Bous
   assert.deepEqual(splitAnswer('Working.Okay, stopped.', [{ at: 8, text: 'stop' }]), [{ role: 'assistant', content: 'Working.' }, { role: 'user', content: 'stop' }, { role: 'assistant', content: 'Okay, stopped.' }])
   assert.equal(splitAnswer('a<next>b<next>c<next>d').length, 3)
   assert.deepEqual(splitAnswer('<react: 🦄> Hi'), [{ role: 'assistant', content: 'Hi' }])
+})
+
+test('words after a tool step start a new message', async () => {
+  const both = () => sse([{ choices: [{ delta: { content: 'Looking.', tool_calls: [{ index: 0, id: 'c1', function: { name: 'echo', arguments: '{"text":"x"}' } }] }, finish_reason: 'tool_calls' }] }])
+  const fake = provider([both, () => words('Found it.')])
+  const done = await runAgent({ ...base, fetch: fake.fetch, messages: [{ role: 'user', content: 'Go' }], tools: [echo], onEvent: () => {}, approve: async () => true })
+  assert.equal(done.content, 'Looking.<next>Found it.')
 })

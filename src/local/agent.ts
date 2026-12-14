@@ -152,7 +152,14 @@ export async function runAgent({ provider, fetch, messages, tools, signal, onEve
       }
       throw await providerError(response)
     }
-    const result = await readCompletion(response, (text) => { content += text; onEvent({ type: 'delta', text }) })
+    // Words written after a tool step start a new message instead of running on.
+    let fresh = step > 0
+    const result = await readCompletion(response, (text) => {
+      if (fresh && text && content.trim() && !/<next>\s*$/i.test(content)) { content += '<next>'; onEvent({ type: 'delta', text: '<next>' }) }
+      if (text) fresh = false
+      content += text
+      onEvent({ type: 'delta', text })
+    })
     const calls = mayCall ? result.calls : []
     if (!calls.length) {
       // Something new from the person arrived while this was written: answer it too.
