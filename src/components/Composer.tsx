@@ -59,6 +59,11 @@ export function Composer({ chat, onProblem, onApps }: { chat: ReturnType<typeof 
   }
 
   const send = () => {
+    // While Bouse works, words join what it is doing; files wait for the answer to end.
+    if (chat.busy && !files.length) {
+      if (chat.interject(text)) change('')
+      return
+    }
     if (chat.ask(text, { files })) {
       change('')
       setFiles([])
@@ -107,10 +112,10 @@ export function Composer({ chat, onProblem, onApps }: { chat: ReturnType<typeof 
         <TextInput value={text} onChangeText={change} placeholder="Message" placeholderTextColor={colors.placeholder} multiline maxLength={8000}
           cursorColor={colors.mine} selectionColor={colors.selection} accessibilityLabel="Message"
           style={[styles.input, isRtl(text) && styles.rtl]} />
-        {chat.busy
+        {chat.busy && (!text.trim() || files.length)
           ? <Springy accessibilityRole="button" accessibilityLabel="Stop" onPress={chat.stop} style={[styles.round, styles.stop]}><Icon name="stop" size={16} color={colors.onStrong} /></Springy>
           : ready
-            ? <Springy accessibilityRole="button" accessibilityLabel="Send" onPress={send} style={[styles.round, styles.send]}><Icon name="send" size={22} color={colors.onMine} /></Springy>
+            ? <Springy accessibilityRole="button" accessibilityLabel={chat.busy ? 'Send while Bouse works' : 'Send'} onPress={send} style={[styles.round, styles.send]}><Icon name="send" size={22} color={colors.onMine} /></Springy>
             : <Springy accessibilityRole="button" accessibilityLabel="Speak a message" onPress={speak} style={styles.round}><Icon name="mic" size={24} /></Springy>}
       </>}
     </View>

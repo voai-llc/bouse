@@ -39,6 +39,11 @@ export function useChat(onListChanged: () => void, onMissing?: (id: string) => v
   const running = useRef<Running | null>(null)
   const opening = useRef<AbortController | null>(null)
   const busyRef = useRef(false)
+  // Words to send as a new message once the answer being written is done.
+  const queued = useRef<string[]>([])
+  const askLater = useRef<(text: string) => void>(() => {})
+  // Bouse is writing first, unasked.
+  const [greeting, setGreeting] = useState(false)
   // Counts the times a conversation was left, so late work does not reopen it.
   const visit = useRef(0)
 
@@ -49,6 +54,7 @@ export function useChat(onListChanged: () => void, onMissing?: (id: string) => v
     visit.current++
     running.current?.abort.abort()
     running.current = null
+    queued.current = []
     opening.current?.abort()
     setWorking(false)
     setLoading(false)
@@ -71,6 +77,7 @@ export function useChat(onListChanged: () => void, onMissing?: (id: string) => v
     leave()
     setChatId(id)
     setMessages([])
+    queued.current = []
     const abort = new AbortController()
     opening.current = abort
     setLoading(true)
@@ -143,6 +150,20 @@ export function useChat(onListChanged: () => void, onMissing?: (id: string) => v
           if (!id) setTimeout(onListChanged, 300)
           break
         case 'app': say('Working in your apps...'); break
+        // Words the person sent while this was written joined the answer here.
+        case 'interjected':
+          patch((item) => {
+            const list = item.interjections || []
+            const at = list.findIndex((entry) => entry.at === undefined && entry.text === event.text)
+            const placed = { text: String(event.text || ''), at: Number(event.at) || 0 }
+            return { interjections: at < 0 ? [...list, { key: `seen-${list.length}-${Date.now()}`, ...placed }] : list.map((entry, index) => (index === at ? { ...entry, at: placed.at } : entry)) }
+          })
+          break
+        // Words that came too late for this answer are sent as the next message.
+        case 'unanswered':
+          for (const text of event.texts || []) if (!queued.current.includes(text)) queued.current.push(text)
+          patch((item) => ({ interjections: (item.interjections || []).filter((entry) => entry.at !== undefined) }))
+          break
         case 'searching': say(`Searching: ${event.query}`, 'searching'); break
         case 'mail': say(event.action === 'draft' ? 'Writing your email...' : 'Reading your inbox...'); break
         case 'drive': say(event.action === 'read' ? 'Reading a file in your Drive...' : 'Searching your Drive...', 'searching'); break
@@ -207,7 +228,9 @@ export function useChat(onListChanged: () => void, onMissing?: (id: string) => v
       flush()
       tap('done')
       const question: Message | null | undefined = (!old && done.userMessage) || asked
-      setMessages([...previous, ...(question ? [{ ...question, key: asked?.key || asked?.id }] : []), { ...(done.message as Message), key: pending.id }])
+      // An answer saved as several messages comes with all of them, from the question on.
+      if (Array.isArray(done.messages) && done.messages.length) setMessages([...previous, ...(done.messages as Message[]).map((item, index) => (index === 0 ? { ...item, key: asked?.key || asked?.id } : item))])
+      else setMessages([...previous, ...(question ? [{ ...question, key: asked?.key || asked?.id }] : []), { ...(done.message as Message), key: pending.id }])
       if (done.chat) { setChatId(done.chat.id); setTitle(done.chat.title || '') }
     }).catch((failure: ApiError) => {
       if (!current() || run.abort.signal.aborted) return
@@ -245,6 +268,11 @@ export function useChat(onListChanged: () => void, onMissing?: (id: string) => v
       setThought('')
       onListChanged()
       const here = visit.current
+      // What was written meanwhile and not taken in goes next, as its own message.
+      if (!rejoin && queued.current.length) {
+        const text = queued.current.splice(0).join('\n\n')
+        setTimeout(() => { if (visit.current === here) askLater.current(text) }, 60)
+      }
       if (rejoin) setTimeout(() => { if (!running.current && visit.current === here) openChat(rejoin!.id, rejoin!.times) }, 1000 * rejoin.times)
     })
   }
@@ -271,6 +299,60 @@ export function useChat(onListChanged: () => void, onMissing?: (id: string) => v
     return true
   }
 
+  askLater.current = (text: string) => { ask(text) }
+
+  /** Sends words while Bouse is still answering; they join that answer at its next step. */
+  function interject(text: string): boolean {
+    const content = text.trim()
+    const run = running.current
+    if (!content || !run) return false
+    const key = `local-${Date.now()}-more`
+    const pendingId = () => setMessages((list) => list.map((item) => (item.status === 'writing' ? { ...item, interjections: [...(item.interjections || []), { key, text: content }] } : item)))
+    const drop = () => setMessages((list) => list.map((item) => (item.interjections?.some((entry) => entry.key === key) ? { ...item, interjections: item.interjections!.filter((entry) => entry.key !== key) } : item)))
+    pendingId()
+    // A new chat has no id until it starts; its words wait for the answer to end.
+    if (!run.chatId) { drop(); queued.current.push(content); return true }
+    api.interject(run.chatId, content).catch((failure: ApiError) => {
+      drop()
+      if (failure.status === 409) {
+        // The answer just ended: the words become the next message.
+        if (running.current) queued.current.push(content)
+        else askLater.current(content)
+      } else setError({ message: failure.message })
+    })
+    return true
+  }
+
+  /** The person's emoji on a message, or none. */
+  async function react(message: Message, reaction: string | null) {
+    if (!chatId || !message.id || message.id.startsWith('local-') || message.id.includes(':')) return
+    const mark = (value: string | null | undefined) => setMessages((list) => list.map((item) => (item.id === message.id ? { ...item, reaction: value } : item)))
+    mark(reaction)
+    try {
+      await api.reactToMessage(chatId, message.id, reaction)
+    } catch {
+      mark(message.reaction)
+      setError({ message: 'Your reaction could not be saved.' })
+    }
+  }
+
+  /** Bouse writes first when it has something to say; the app asks when it is opened. */
+  const hello = useCallback(async () => {
+    if (busyRef.current || !chatIdRef.current) return
+    const here = visit.current
+    const id = chatIdRef.current
+    try {
+      if (!(await api.helloDue()) || busyRef.current || visit.current !== here) return
+      setGreeting(true)
+      const result = await api.hello()
+      if (visit.current !== here || chatIdRef.current !== id || !result.messages.length) return
+      tap('done')
+      setMessages((list) => [...list, ...result.messages])
+    } catch { /* nothing to say this time */ } finally {
+      setGreeting(false)
+    }
+  }, [])
+
   function regenerate() {
     const [asked, old] = messages.slice(-2)
     if (chatId && asked?.role === 'user' && old?.role === 'assistant') ask('', { previous: messages.slice(0, -2), asked, old })
@@ -286,6 +368,11 @@ export function useChat(onListChanged: () => void, onMissing?: (id: string) => v
     setWorking(false)
     setStatus(null)
     setThought('')
+    // Words waiting for this answer go now, as their own message.
+    if (queued.current.length) {
+      const text = queued.current.splice(0).join('\n\n')
+      setTimeout(() => askLater.current(text), 400)
+    }
     // The server saves a partial answer. Before any, nothing is saved.
     if (run.received) setMessages((list) => list.map((item) => (item.status === 'writing' ? { ...item, status: 'stopped', attachments: item.attachments?.filter(finished).map(unfinished) } : item)))
     else {
@@ -329,5 +416,5 @@ export function useChat(onListChanged: () => void, onMissing?: (id: string) => v
 
   const takeReturned = () => setReturned(null)
 
-  return { chatId, title, messages, busy, loading, status, thought, error, returned, takeReturned, setTitle, ask, regenerate, stop, rate, newChat, openChat }
+  return { chatId, title, messages, busy, loading, status, thought, error, returned, takeReturned, setTitle, ask, regenerate, stop, rate, newChat, openChat, interject, react, hello, greeting }
 }

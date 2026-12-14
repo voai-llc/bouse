@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Pressable, Share, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Message } from '../api'
-import { Bubble } from '../components/Bubble'
+import { toBubbles } from '../bubbles'
+import { Bubble, type Actions } from '../components/Bubble'
 import { Composer } from '../components/Composer'
 import { Fade } from '../components/Fade'
 import { Mascot } from '../components/Mascot'
@@ -14,7 +15,7 @@ import type { useChat } from '../useChat'
 
 const INVITE = 'I use Bouse, an assistant that gets things done in my apps. Make a VOAI account to try it: https://www.voai.im'
 
-export function ChatScreen({ chat, onMenu, onApps }: { chat: ReturnType<typeof useChat>; onMenu: () => void; onApps: () => void }) {
+export function ChatScreen({ chat, onMenu, onApps, onHold }: { chat: ReturnType<typeof useChat>; onMenu: () => void; onApps: () => void; onHold: NonNullable<Actions['onHold']> }) {
   const insets = useSafeAreaInsets()
   const [problem, setProblem] = useState('')
   const list = useRef<FlatList<Message>>(null)
@@ -22,22 +23,25 @@ export function ChatScreen({ chat, onMenu, onApps }: { chat: ReturnType<typeof u
 
   useEffect(() => { setProblem('') }, [chat.chatId])
   const shownProblem = problem || chat.error?.message || ''
-  const lastAnswer = [...chat.messages].reverse().find((item) => item.role === 'assistant')
+  // Bouse's answers as the bubbles they are sent as, and its typing while it writes first.
+  const bubbles = toBubbles(chat.messages)
+  const shown: Message[] = chat.greeting ? [...bubbles, { id: 'hello', key: 'hello', role: 'assistant', content: '', status: 'writing' }] : bubbles
+  const lastAnswer = [...shown].reverse().find((item) => item.role === 'assistant')
   // The list is drawn newest first, so it opens at the latest message.
-  const reversed = [...chat.messages].reverse()
+  const reversed = [...shown].reverse()
   const top = insets.top + 150
 
   return <KeyboardAvoidingView style={styles.screen} behavior="padding">
     <View style={styles.screen}>
       {/* A new chat shows nothing at all until the first message. */}
       {chat.loading ? <View style={styles.center}><ActivityIndicator color={colors.muted} /></View>
-        : chat.messages.length ? <FlatList ref={list} inverted data={reversed} keyExtractor={(item) => item.key || item.id}
+        : shown.length ? <FlatList ref={list} inverted data={reversed} keyExtractor={(item) => item.key || item.id}
           keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive"
           onScroll={(event) => setAtEnd(event.nativeEvent.contentOffset.y < 120)} scrollEventThrottle={64}
           contentContainerStyle={[styles.list, { paddingTop: 22, paddingBottom: top }]}
           renderItem={({ item }) => <Bubble message={item} chatId={chat.chatId} status={item.status === 'writing' ? chat.status : null} thought={item.status === 'writing' ? chat.thought : ''}
             onRetry={item === lastAnswer && !chat.busy && chat.chatId ? chat.regenerate : undefined} onProblem={setProblem}
-            onSuggest={item === lastAnswer && !chat.busy ? (text) => chat.ask(text) : undefined} />} />
+            onSuggest={item === lastAnswer && !chat.busy ? (text) => chat.ask(text) : undefined} onHold={onHold} />} />
           : <View style={styles.screen} />}
 
       {/* Soft shadows at the top and bottom, so messages fade under the header and the box. */}

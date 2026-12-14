@@ -3,13 +3,15 @@
 import { Geist_400Regular, Geist_500Medium, Geist_600SemiBold, Geist_700Bold, useFonts } from '@expo-google-fonts/geist'
 import * as SplashScreen from 'expo-splash-screen'
 import { StatusBar } from 'expo-status-bar'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Animated, BackHandler, Easing, Keyboard, Pressable, StyleSheet, Switch, useWindowDimensions, View } from 'react-native'
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react'
+import { Animated, AppState, BackHandler, Easing, Keyboard, Pressable, StyleSheet, Switch, useWindowDimensions, View } from 'react-native'
+import { BlurTargetView } from 'expo-blur'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as api from './src/api'
 import type { User } from './src/api'
 import { AppsProvider } from './src/apps'
 import { Fade } from './src/components/Fade'
+import { HoldMenu, type Held } from './src/components/HoldMenu'
 import { Appear, reducedMotion, Springy } from './src/components/motion'
 import { Button, Icon, Sheet, T } from './src/components/ui'
 import { clearDownloads } from './src/files'
@@ -44,7 +46,9 @@ function Home({ user, settings, onSettings, onSignOut }: { user: User | null; se
       .then(async (found) => {
         restored.current = true
         await saveChatId(found?.id || null)
-        if (found && !chat.chatId) chat.openChat(found.id)
+        if (found && !chat.chatId) await chat.openChat(found.id)
+        // Bouse may have something to say first.
+        setTimeout(chat.hello, 1200)
       })
       .catch(() => loadChatId().then((id) => {
         restored.current = true
@@ -52,6 +56,14 @@ function Home({ user, settings, onSettings, onSignOut }: { user: User | null; se
       }))
   }, [])
   useEffect(() => { if (restored.current && chat.chatId) saveChatId(chat.chatId) }, [chat.chatId])
+  // Coming back to the app, Bouse may write first.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => { if (state === 'active' && restored.current) setTimeout(chat.hello, 1500) })
+    return () => subscription.remove()
+  }, [chat.hello])
+  // A held message, with the chat blurred behind it.
+  const [held, setHeld] = useState<Held | null>(null)
+  const blurTarget = useRef<ComponentRef<typeof View>>(null)
   const deleteChat = async () => {
     const id = chat.chatId
     if (chat.busy) chat.stop()
@@ -73,6 +85,7 @@ function Home({ user, settings, onSettings, onSignOut }: { user: User | null; se
   // The phone's back button closes the menu, then returns to the chat, then leaves.
   const back = useRef<() => boolean>(() => false)
   back.current = () => {
+    if (held) { setHeld(null); return true }
     if (account) { setAccount(false); return true }
     if (menu) { setMenu(false); return true }
     if (tab !== 'chat') { setTab('chat'); return true }
@@ -89,6 +102,8 @@ function Home({ user, settings, onSettings, onSignOut }: { user: User | null; se
   const askInChat = (text: string) => { setTab('chat'); setMenu(false); chat.ask(text) }
 
   return <AppsProvider onAsk={askInChat}><View style={styles.app}>
+    {/* What blurs behind a held message. */}
+    <BlurTargetView ref={blurTarget} style={styles.fill}>
     <Animated.View style={[styles.drawer, { width: drawerWidth, transform: [{ translateX: slide.interpolate({ inputRange: [0, 1], outputRange: [-drawerWidth * 0.3, 0] }) }] }]}>
       <SideMenu tab={tab} name={user?.name} hasChat={Boolean(chat.chatId || chat.messages.length)} onTab={show}
         onDeleteChat={async () => { await deleteChat(); show('chat') }} onAccount={() => setAccount(true)} />
@@ -101,7 +116,7 @@ function Home({ user, settings, onSettings, onSignOut }: { user: User | null; se
       <View style={styles.page}>
         {/* Each tab stays mounted, so it keeps its place. */}
         <View style={[styles.fill, tab !== 'chat' && styles.hidden]}>
-          <ChatScreen chat={chat} onMenu={() => setMenu(true)} onApps={() => show('apps')} />
+          <ChatScreen chat={chat} onMenu={() => setMenu(true)} onApps={() => show('apps')} onHold={(message, layout) => { Keyboard.dismiss(); setHeld({ message, layout }) }} />
         </View>
         {tab === 'apps' ? <Appear offset={8} style={styles.fill}><AppsScreen /></Appear> : null}
         {tab === 'files' ? <Appear offset={8} style={styles.fill}><FilesScreen /></Appear> : null}
@@ -114,6 +129,8 @@ function Home({ user, settings, onSettings, onSignOut }: { user: User | null; se
       </View>
       {menu ? <Pressable accessibilityLabel="Close the menu" onPress={() => setMenu(false)} style={StyleSheet.absoluteFill} /> : null}
     </Animated.View>
+    </BlurTargetView>
+    <HoldMenu held={held} blurTarget={blurTarget} onClose={() => setHeld(null)} onReact={chat.react} onReport={(message) => chat.rate(message, 'down')} />
 
     <Sheet visible={account} onClose={() => setAccount(false)}>
       <View style={styles.accountHead}>

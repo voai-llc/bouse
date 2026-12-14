@@ -1,11 +1,10 @@
 // One message as a chat bubble: the person's in blue on the right, Bouse's in
 // grey on the left, with files, pictures, sources and connect cards below.
-import * as Clipboard from 'expo-clipboard'
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState, type ComponentRef } from 'react'
 import { ActivityIndicator, Animated, Easing, Image, Linking, Pressable, StyleSheet, View } from 'react-native'
 import { authHeaders, fileUrl, type Attachment, type Message } from '../api'
 import { CATALOG, isConnectLink } from '../apps'
-import { isRtl, plainText, safeLink } from '../content'
+import { isRtl, safeLink } from '../content'
 import { shareCloudFile } from '../files'
 import { splitSuggestions } from '../suggestions'
 import { colors, themed } from '../theme'
@@ -91,12 +90,35 @@ function Made({ file, chatId, onProblem }: { file: Attachment; chatId: string | 
   return null
 }
 
-export type Actions = { onRetry?: () => void; onProblem: (message: string) => void; onSuggest?: (text: string) => void }
+export type Layout = { x: number; y: number; width: number; height: number }
+export type Actions = { onRetry?: () => void; onProblem: (message: string) => void; onSuggest?: (text: string) => void; onHold?: (message: Message, layout: Layout) => void }
 
-export const Bubble = memo(function Bubble({ message, chatId, status, thought, onRetry, onProblem, onSuggest }: Actions & { message: Message; chatId: string | null; status: Status | null; thought: string }) {
-  const [copied, setCopied] = useState(false)
-  const copy = (text: string) => Clipboard.setStringAsync(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) }).catch(() => {})
+/** The emoji on a bubble: the person's, and on their own messages Bouse's too. */
+function Reactions({ message, mine }: { message: Message; mine: boolean }) {
+  const shown = [mine ? message.assistantReaction : null, message.reaction].filter(Boolean) as string[]
+  if (!shown.length) return null
+  return <Appear offset={4} style={[styles.badge, mine ? styles.badgeMine : styles.badgeTheirs]}>
+    <T style={styles.badgeText} accessibilityLabel={`Reactions: ${shown.join(' ')}`}>{[...new Set(shown)].join(' ')}</T>
+  </Appear>
+}
 
+/** The bubble itself, which can be held for reactions, copying, sharing and reporting. */
+function Holdable({ message, onHold, style, children }: { message: Message; onHold?: Actions['onHold']; style: any; children: React.ReactNode }) {
+  const box = useRef<ComponentRef<typeof Pressable>>(null)
+  const hold = () => box.current?.measureInWindow((x: number, y: number, width: number, height: number) => onHold?.(message, { x, y, width, height }))
+  return <Pressable ref={box} accessibilityHint={onHold ? 'Hold for reactions, copy, share and report' : undefined} delayLongPress={320}
+    onLongPress={onHold ? hold : undefined} style={style}>
+    {children}
+  </Pressable>
+}
+
+/** Just the bubble, as it looks in the chat, for the hold menu. */
+export function BubbleFace({ message }: { message: Message }) {
+  if (message.role === 'user') return <View style={styles.mine}><T style={[styles.mineText, isRtl(message.content) && styles.rtl]}>{message.content}</T></View>
+  return <View style={styles.theirs}><Answer content={message.content} /></View>
+}
+
+export const Bubble = memo(function Bubble({ message, chatId, status, thought, onRetry, onProblem, onSuggest, onHold }: Actions & { message: Message; chatId: string | null; status: Status | null; thought: string }) {
   if (message.role === 'user') {
     return <View style={styles.mineRow}>
       {message.attachments?.length ? <View style={styles.sent}>
@@ -104,10 +126,12 @@ export const Bubble = memo(function Bubble({ message, chatId, status, thought, o
           ? <Image key={index} source={{ uri: file.url }} style={styles.sentPicture} accessibilityLabel={file.name} />
           : <View key={index} style={styles.sentFile}><Icon name="file" size={16} color={colors.onMine} /><T numberOfLines={1} style={styles.sentName}>{file.name}</T></View>)}
       </View> : null}
-      {message.content ? <Pressable accessibilityHint="Hold to copy" delayLongPress={350} onLongPress={() => copy(message.content)} style={styles.mine}>
-        <T style={[styles.mineText, isRtl(message.content) && styles.rtl]}>{message.content}</T>
-      </Pressable> : null}
-      {copied ? <T style={styles.faint}>Copied</T> : null}
+      {message.content ? <View style={(message.reaction || message.assistantReaction) && styles.withBadge}>
+        <Holdable message={message} onHold={onHold} style={[styles.mine, message.status === 'sending' && styles.sending]}>
+          <T style={[styles.mineText, isRtl(message.content) && styles.rtl]}>{message.content}</T>
+        </Holdable>
+        <Reactions message={message} mine />
+      </View> : null}
     </View>
   }
 
@@ -118,9 +142,12 @@ export const Bubble = memo(function Bubble({ message, chatId, status, thought, o
   const links = writing ? [] : connectLinks(text)
   const sources = (message.sources || []).filter((source) => safeLink(source.url))
   return <View style={styles.theirsRow}>
-    {text.trim() ? <Pressable accessibilityHint="Hold to copy" delayLongPress={400} onLongPress={() => copy(plainText(text))} style={styles.theirs}>
-      <Answer content={text} />
-    </Pressable> : null}
+    {text.trim() ? <View style={[styles.bubbleBox, message.reaction ? styles.withBadge : null]}>
+      <Holdable message={{ ...message, content: text }} onHold={writing ? undefined : onHold} style={styles.theirs}>
+        <Answer content={text} />
+      </Holdable>
+      <Reactions message={message} mine={false} />
+    </View> : null}
     {writing && (!text.trim() || status) ? <Writing status={status} thought={thought} /> : null}
     {links.map((link) => <Appear key={link.href}><ConnectCard compact slug={link.slug} name={link.name} href={link.href} /></Appear>)}
     {made.map((file, index) => <Appear key={`${index}-${file.kind}`} style={styles.madeRow}><Made file={file} chatId={chatId} onProblem={onProblem} /></Appear>)}
@@ -136,7 +163,6 @@ export const Bubble = memo(function Bubble({ message, chatId, status, thought, o
         <T style={styles.suggestionText}>{item}</T>
       </Pressable>)}
     </View> : null}
-    {copied ? <T style={styles.faint}>Copied</T> : null}
     {!writing && onRetry ? <IconButton name="retry" label="Write it again" size={17} color={colors.muted} onPress={onRetry} style={styles.retry} /> : null}
   </View>
 })
@@ -170,6 +196,13 @@ const styles = themed(() => StyleSheet.create({
   source: { maxWidth: 260, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, backgroundColor: colors.theirs },
   sourceText: { fontSize: 13.5, color: colors.muted },
   retry: { marginLeft: 4, marginTop: -4 },
+  bubbleBox: { maxWidth: '100%' },
+  withBadge: { marginBottom: 14 },
+  sending: { opacity: 0.6 },
+  badge: { position: 'absolute', bottom: -16, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 14, backgroundColor: '#2a2a2d', borderWidth: 2, borderColor: colors.background },
+  badgeMine: { left: -6 },
+  badgeTheirs: { right: -6 },
+  badgeText: { fontSize: 15, lineHeight: 20 },
   suggestions: { gap: 8, alignItems: 'flex-start', marginTop: 2 },
   suggestion: { borderRadius: 22, borderWidth: 1, borderColor: '#3a3a3e', paddingHorizontal: 16, paddingVertical: 10, maxWidth: '100%' },
   suggestionText: { fontSize: 15.5, color: colors.text },

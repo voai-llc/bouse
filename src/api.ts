@@ -31,6 +31,14 @@ export type Message = {
   rating?: 'up' | 'down' | null
   sources?: Source[]
   attachments?: Attachment[]
+  /** The person's emoji on this message. */
+  reaction?: string | null
+  /** Bouse's emoji on the person's message. */
+  assistantReaction?: string | null
+  /** Bouse wrote this without being asked. */
+  unprompted?: boolean
+  /** Words the person sent while this answer was being written; `at` is where they came in it. */
+  interjections?: { key: string; text: string; at?: number }[]
 }
 export type Chat = { id: string; title: string; updatedAt?: string; snippet?: string }
 export type Allowance = { limit: number; used: number; remaining: number; resetAt?: string }
@@ -99,6 +107,14 @@ export const getAccount = async () => (await json<{ user: User }>('/auth/me')).u
 // Bouse has its own endpoints on the VOAI server (BOUSE.js): its own prompt and its own chats.
 /** The person's chat with Bouse, kept on the server, or null before the first message. */
 export const bouseChat = async () => (await json<{ chat: Chat | null }>('/bouse/chat')).chat
+/** Adds words to the answer Bouse is writing. Fails with 409 when it is no longer writing one. */
+export const interject = (chatId: string, content: string) => json(`/bouse/chats/${encodeURIComponent(chatId)}/interject`, { method: 'POST', body: { content } })
+/** The person's emoji on a message, or null to take it away. */
+export const reactToMessage = (chatId: string, id: string, reaction: string | null) => json(`/bouse/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(id)}/reaction`, { method: 'PATCH', body: { reaction } })
+/** Whether Bouse has something to say first. */
+export const helloDue = async () => (await json<{ due: boolean }>('/bouse/hello')).due
+/** Bouse writes first: the messages it saved at the end of the chat. */
+export const hello = () => json<{ chatId?: string; messages: Message[] }>('/bouse/hello', { method: 'POST', body: {} })
 export const getChat = (id: string, signal?: AbortSignal) => json<{ chat: Chat; messages: Message[]; running?: boolean }>(`/ai/chats/${encodeURIComponent(id)}`, { signal })
 export const renameChat = (id: string, title: string) => json(`/ai/chats/${encodeURIComponent(id)}`, { method: 'PATCH', body: { title } })
 export const deleteChat = (id: string) => json(`/ai/chats/${encodeURIComponent(id)}`, { method: 'DELETE' })
