@@ -35,14 +35,21 @@ function Home({ user, settings, onSettings, onSignOut }: { user: User | null; se
   const [menu, setMenu] = useState(false)
   const [account, setAccount] = useState(false)
 
-  // Everything is one chat. Its id is kept on the phone, and it opens again each time.
+  // Everything is one chat. The server knows which it is, so it follows the person to a new phone;
+  // the id kept on the phone is only for when the server cannot be reached.
   const chat = useChat(() => {}, () => { saveChatId(null) })
   const restored = useRef(false)
   useEffect(() => {
-    loadChatId().then((id) => {
-      restored.current = true
-      if (id && !chat.chatId) chat.openChat(id)
-    })
+    api.bouseChat()
+      .then(async (found) => {
+        restored.current = true
+        await saveChatId(found?.id || null)
+        if (found && !chat.chatId) chat.openChat(found.id)
+      })
+      .catch(() => loadChatId().then((id) => {
+        restored.current = true
+        if (id && !chat.chatId) chat.openChat(id)
+      }))
   }, [])
   useEffect(() => { if (restored.current && chat.chatId) saveChatId(chat.chatId) }, [chat.chatId])
   const deleteChat = async () => {

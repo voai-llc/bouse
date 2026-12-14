@@ -96,8 +96,9 @@ export const pollGoogle = (sessionId: string, pollToken: string) => json<{ statu
 export const getAccount = async () => (await json<{ user: User }>('/auth/me')).user
 
 // ---- Chat ----
-export const listChats = async () => (await json<{ chats: Chat[] }>('/ai/chats?limit=100')).chats
-export const searchChats = async (query: string, signal?: AbortSignal) => (await json<{ chats: Chat[] }>(`/ai/chats?limit=50&q=${encodeURIComponent(query)}`, { signal })).chats
+// Bouse has its own endpoints on the VOAI server (BOUSE.js): its own prompt and its own chats.
+/** The person's chat with Bouse, kept on the server, or null before the first message. */
+export const bouseChat = async () => (await json<{ chat: Chat | null }>('/bouse/chat')).chat
 export const getChat = (id: string, signal?: AbortSignal) => json<{ chat: Chat; messages: Message[]; running?: boolean }>(`/ai/chats/${encodeURIComponent(id)}`, { signal })
 export const renameChat = (id: string, title: string) => json(`/ai/chats/${encodeURIComponent(id)}`, { method: 'PATCH', body: { title } })
 export const deleteChat = (id: string) => json(`/ai/chats/${encodeURIComponent(id)}`, { method: 'DELETE' })
@@ -116,7 +117,7 @@ type Stream = { signal: AbortSignal; onEvent: (event: AiEvent) => void }
 
 export async function streamMessage({ chatId, content, attachments, regenerate, signal, onEvent }: Stream & { chatId: string | null; content: string; attachments?: { name: string; data: string }[]; regenerate?: boolean }) {
   // `background` keeps the answer being written if the app is put away.
-  const response = await send('/ai/messages', { method: 'POST', signal, body: { ...(chatId ? { chatId } : {}), content, ...(attachments?.length ? { attachments } : {}), model: CHAT_MODEL, search: 'auto', ...(regenerate ? { regenerate } : {}), stream: true, background: true } })
+  const response = await send('/bouse/messages', { method: 'POST', signal, body: { ...(chatId ? { chatId } : {}), content, ...(attachments?.length ? { attachments } : {}), model: CHAT_MODEL, search: 'auto', ...(regenerate ? { regenerate } : {}), stream: true, background: true } })
   return readAnswer(response, onEvent)
 }
 
