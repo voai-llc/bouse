@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<p align="center">A personal AI agent for Android that you talk to like a friend.</p>
+<p align="center">An open-source personal AI agent for Android that you talk to like a friend,<br>in the spirit of apps like Muse and ChatGPT's agents. Bring your own AI key.</p>
 
 <p align="center">
   <img src="docs/screenshots/welcome.jpg" width="24%" alt="Welcome screen: Bouse, with Continue with VOAI and Use your own API key">
