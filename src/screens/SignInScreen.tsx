@@ -1,6 +1,6 @@
 import * as WebBrowser from 'expo-web-browser'
 import { useEffect, useRef, useState } from 'react'
-import { Image, KeyboardAvoidingView, Linking, ScrollView, StyleSheet, TextInput, View, type TextInputProps } from 'react-native'
+import { Image, KeyboardAvoidingView, Linking, useWindowDimensions, ScrollView, StyleSheet, TextInput, View, type TextInputProps } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as api from '../api'
 import type { User } from '../api'
@@ -13,12 +13,19 @@ import { cleanBaseUrl, PROVIDERS, type OwnSettings } from '../own'
 const SITE = 'https://www.voai.im'
 export type Step = 'welcome' | 'login' | 'signup' | 'code' | 'own'
 
+// The full-body picture is 668 × 900.
+const BODY_RATIO = 900 / 668
+
 function Field(props: TextInputProps) {
   return <TextInput placeholderTextColor={colors.faint} style={styles.field} cursorColor={colors.mine} accessibilityLabel={props.placeholder} autoCorrect={false} {...props} />
 }
 
 export function SignInScreen({ step, onStep, notice, onSignedIn, onOwnKey }: { step: Step; onStep: (step: Step) => void; notice: string; onSignedIn: (token: string, user: User) => Promise<void>; onOwnKey: (settings: OwnSettings) => Promise<void> }) {
   const insets = useSafeAreaInsets()
+  // Bouse fills the room the name and the two buttons leave, and never more than the screen is wide.
+  const screen = useWindowDimensions()
+  const room = screen.height - insets.top - insets.bottom - 330
+  const bodyWidth = Math.max(120, Math.min(screen.width * 0.62, 300, room / BODY_RATIO))
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -90,7 +97,7 @@ export function SignInScreen({ step, onStep, notice, onSignedIn, onOwnKey }: { s
       <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 20 }]} keyboardShouldPersistTaps="handled">
         {step === 'own' ? <OwnKeyForm onDone={onOwnKey} onBack={() => onStep('welcome')} /> : step === 'welcome' ? <>
           <Appear offset={28} style={styles.hero}>
-            <Image source={FULL_BODY} style={styles.body} resizeMode="contain" accessibilityIgnoresInvertColors />
+            <Image source={FULL_BODY} style={{ width: bodyWidth, height: bodyWidth * BODY_RATIO }} resizeMode="contain" accessibilityIgnoresInvertColors />
             <T weight="bold" style={styles.brand}>Bouse</T>
           </Appear>
           <Appear delay={140} style={styles.actions}>
@@ -201,7 +208,6 @@ const styles = themed(() => StyleSheet.create({
   screen: { flex: 1 },
   content: { flexGrow: 1, justifyContent: 'space-between', paddingHorizontal: 24, gap: 24 },
   hero: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4 },
-  body: { width: '78%', maxWidth: 320, aspectRatio: 668 / 900 },
   logo: { width: 20, height: 20, resizeMode: 'contain' },
   brand: { fontSize: 44, fontFamily: fonts.heading, letterSpacing: -1.5, color: colors.bouse },
   headline: { fontSize: 26, fontFamily: fonts.heading, letterSpacing: -0.8, textAlign: 'center' },
