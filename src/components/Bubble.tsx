@@ -5,7 +5,8 @@ import { ActivityIndicator, Animated, Easing, Image, Linking, Pressable, StyleSh
 import { authHeaders, fileUrl, type Attachment, type Message } from '../api'
 import { CATALOG, isConnectLink } from '../apps'
 import { isRtl, safeLink } from '../content'
-import { shareCloudFile } from '../files'
+import { shareCloudFile, shareLocalFile } from '../files'
+import { openPage } from './PageViewer'
 import { splitSuggestions } from '../suggestions'
 import { colors, themed } from '../theme'
 import type { Status } from '../useChat'
@@ -86,6 +87,9 @@ function Made({ file, chatId, onProblem }: { file: Attachment; chatId: string | 
   if (file.kind === 'created') return <FileCard name={file.name} note="Saved to your files" busy={saving} onPress={share} />
   if (file.kind === 'creating') return <FileCard name={file.name || 'Making your file...'} note="Being made" busy onPress={() => {}} />
   if (file.kind === 'generating') return <View style={[styles.picture, styles.making, { aspectRatio: (file.width || 1) / (file.height || 1) }]}><ActivityIndicator color={colors.muted} /><T style={styles.faint}>Making your picture...</T></View>
+  // Made on the phone, in own-key mode.
+  if (file.kind === 'local') return <FileCard name={file.name} note="On this phone" onPress={() => shareLocalFile(file.url || file.uri, file.name).catch((failure) => onProblem(failure.message))} />
+  if (file.kind === 'page') return <FileCard icon="open" name={file.title || 'Page'} note={file.chart ? 'Chart' : 'Page'} onPress={() => openPage(file.uri, file.title || 'Page')} />
   if (file.kind === 'sandbox' || file.kind === 'chart' || file.kind === 'mail_draft') return <FileCard icon="open" name={file.title || file.subject || (file.kind === 'chart' ? 'Chart' : file.kind === 'mail_draft' ? 'Email draft' : 'Page')} note="Open it on voai.im" onPress={onWeb} />
   return null
 }

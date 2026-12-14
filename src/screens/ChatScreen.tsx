@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Message } from '../api'
 import { toBubbles } from '../bubbles'
 import { Bubble, type Actions } from '../components/Bubble'
+import { ApprovalCard } from '../components/ApprovalCard'
 import { Composer } from '../components/Composer'
 import { Fade } from '../components/Fade'
 import { Mascot } from '../components/Mascot'
@@ -71,6 +72,7 @@ export function ChatScreen({ chat, onMenu, onApps, onHold }: { chat: ReturnType<
       {shownProblem ? <Pressable accessibilityRole="button" onPress={() => { setProblem(''); chat.error?.retry?.() }} style={styles.problem}>
         <T style={styles.problemText}>{shownProblem}{chat.error?.retry && !problem ? '  Tap to try again.' : ''}</T>
       </Pressable> : null}
+      <ApprovalCard />
       <Composer chat={chat} onProblem={setProblem} onApps={onApps} />
     </View>
   </KeyboardAvoidingView>

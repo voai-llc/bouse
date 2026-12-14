@@ -1,5 +1,6 @@
 // Holding a message: the chat blurs behind it, the message stays sharp where it was, five
 // reactions float above it in a pill, and Copy, Share and Report sit below it.
+import { ownMode } from '../own'
 import * as Clipboard from 'expo-clipboard'
 import { BlurView } from 'expo-blur'
 import { useEffect, useRef, useState, type ComponentRef, type RefObject } from 'react'
@@ -50,7 +51,8 @@ export function HoldMenu({ held, blurTarget, onClose, onReact, onReport }: Props
   const actions: [IconName, string, () => void][] = [
     ['copy', 'Copy', () => { Clipboard.setStringAsync(text).catch(() => {}); finish('Copied') }],
     ['share', 'Share', () => { onClose(); Share.share({ message: text }).catch(() => {}) }],
-    ...(!mine && canReact ? [['flag', 'Report', () => { onReport(message).then(() => finish('Reported. Thank you.')).catch(() => finish('That could not be reported.')) }] as [IconName, string, () => void]] : []),
+    // With an own key there is no one to report to.
+    ...(!mine && canReact && !ownMode() ? [['flag', 'Report', () => { onReport(message).then(() => finish('Reported. Thank you.')).catch(() => finish('That could not be reported.')) }] as [IconName, string, () => void]] : []),
   ]
   function finish(words: string) {
     setNote(words)

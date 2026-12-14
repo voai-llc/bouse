@@ -9,6 +9,7 @@ import { getDraft, setDraft } from '../storage'
 import { colors, fonts, themed } from '../theme'
 import type { useChat } from '../useChat'
 import { useDictation } from '../useDictation'
+import { ownMode } from '../own'
 import { AppLogo } from './AppLogo'
 import { Appear, Springy } from './motion'
 import { Icon, Sheet, T, type IconName } from './ui'
@@ -116,7 +117,9 @@ export function Composer({ chat, onProblem, onApps }: { chat: ReturnType<typeof 
           ? <Springy accessibilityRole="button" accessibilityLabel="Stop" onPress={chat.stop} style={[styles.round, styles.stop]}><Icon name="stop" size={16} color={colors.onStrong} /></Springy>
           : ready
             ? <Springy accessibilityRole="button" accessibilityLabel={chat.busy ? 'Send while Bouse works' : 'Send'} onPress={send} style={[styles.round, styles.send]}><Icon name="send" size={22} color={colors.onMine} /></Springy>
-            : <Springy accessibilityRole="button" accessibilityLabel="Speak a message" onPress={speak} style={styles.round}><Icon name="mic" size={24} /></Springy>}
+            // Voice typing runs on the VOAI server, so it is not there with an own key.
+            : ownMode() ? <View style={[styles.round, styles.send, styles.idle]}><Icon name="send" size={22} color={colors.onMine} /></View>
+              : <Springy accessibilityRole="button" accessibilityLabel="Speak a message" onPress={speak} style={styles.round}><Icon name="mic" size={24} /></Springy>}
       </>}
     </View>
     <Sheet visible={menu} onClose={() => setMenu(false)}>
@@ -140,6 +143,7 @@ export function Composer({ chat, onProblem, onApps }: { chat: ReturnType<typeof 
 }
 
 const styles = themed(() => StyleSheet.create({
+  idle: { opacity: 0.35 },
   wrap: { gap: 8 },
   pill: { flexDirection: 'row', alignItems: 'flex-end', minHeight: 60, borderRadius: 30, backgroundColor: colors.theirs, paddingHorizontal: 6, paddingVertical: 6 },
   listening: { alignItems: 'center' },

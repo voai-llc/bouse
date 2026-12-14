@@ -12,6 +12,7 @@ import type { User } from './src/api'
 import { AppsProvider } from './src/apps'
 import { Fade } from './src/components/Fade'
 import { HoldMenu, type Held } from './src/components/HoldMenu'
+import { PageViewer } from './src/components/PageViewer'
 import { Appear, reducedMotion, Springy } from './src/components/motion'
 import { Button, Icon, Sheet, T } from './src/components/ui'
 import { clearDownloads } from './src/files'
@@ -20,7 +21,11 @@ import { AppsScreen } from './src/screens/AppsScreen'
 import { ChatScreen } from './src/screens/ChatScreen'
 import { FilesScreen } from './src/screens/FilesScreen'
 import { SideMenu, TABS, type Tab } from './src/screens/SideMenu'
-import { SignInScreen } from './src/screens/SignInScreen'
+import { SignInScreen, type Step } from './src/screens/SignInScreen'
+import { clearOwn, loadOwn, ownSettings, saveOwn, type OwnSettings } from './src/own'
+import { unlinkComposio } from './src/local/mcp'
+import * as ownStore from './src/local/store'
+import { madeFolder } from './src/local/tools'
 import { clearSession, loadChatId, loadDrafts, loadSession, loadSettings, saveChatId, saveSession, saveSettings, saveUser, type Settings } from './src/storage'
 import { colors, fonts, themed } from './src/theme'
 import { useChat } from './src/useChat'
@@ -96,7 +101,8 @@ function Home({ user, settings, onSettings, onSignOut }: { user: User | null; se
     return () => subscription.remove()
   }, [])
 
-  const plan = PLANS[String(user?.plan || 'free').toLowerCase()] || user?.plan || 'Free'
+  const own = ownSettings()
+  const plan = own ? 'Own key' : PLANS[String(user?.plan || 'free').toLowerCase()] || user?.plan || 'Free'
 
   // Connecting an app from the Apps tab asks Bouse for the app's sign-in link in the chat.
   const askInChat = (text: string) => { setTab('chat'); setMenu(false); chat.ask(text) }
@@ -130,6 +136,7 @@ function Home({ user, settings, onSettings, onSignOut }: { user: User | null; se
       {menu ? <Pressable accessibilityLabel="Close the menu" onPress={() => setMenu(false)} style={StyleSheet.absoluteFill} /> : null}
     </Animated.View>
     </BlurTargetView>
+    <PageViewer />
     <HoldMenu held={held} blurTarget={blurTarget} onClose={() => setHeld(null)} onReact={chat.react} onReport={(message) => chat.rate(message, 'down')} />
 
     <Sheet visible={account} onClose={() => setAccount(false)}>
@@ -137,7 +144,7 @@ function Home({ user, settings, onSettings, onSignOut }: { user: User | null; se
         <View style={styles.initial}><T weight="bold" style={styles.initialText}>{(user?.name || user?.email || '?').slice(0, 1).toUpperCase()}</T></View>
         <View style={styles.fill}>
           <T weight="bold" numberOfLines={1}>{user?.name || 'Your account'}</T>
-          <T numberOfLines={1} style={styles.muted}>{user?.email}</T>
+          <T numberOfLines={1} style={styles.muted}>{own ? `${own.provider} · ${own.model}` : user?.email}</T>
         </View>
         <View style={styles.plan}><T weight="medium" style={styles.planText}>{plan}</T></View>
       </View>
@@ -145,10 +152,17 @@ function Home({ user, settings, onSettings, onSignOut }: { user: User | null; se
         <T style={styles.fill}>Vibrate while Bouse writes</T>
         <Switch value={settings.vibrate !== false} onValueChange={(value) => onSettings({ ...settings, vibrate: value })} trackColor={{ true: colors.mine, false: '#3a3a3c' }} thumbColor="#ffffff" />
       </View>
-      <T style={styles.muted}>Bouse uses your VOAI account, its plan and its limits.</T>
+      <T style={styles.muted}>{own ? 'Bouse runs on this phone with your own key. Your chat and memory are kept only here. Signing out removes the key, the chat and the Composio link from this phone.' : 'Bouse uses your VOAI account, its plan and its limits.'}</T>
       <Button kind="danger" label="Sign out" onPress={() => { setAccount(false); onSignOut() }} />
     </Sheet>
   </View></AppsProvider>
+}
+
+const ownUser = (own: OwnSettings): User => ({ id: 'own', email: '', name: own.name, plan: 'own' })
+
+async function deleteOwnData() {
+  await Promise.all([ownStore.deleteChat(), ownStore.forgetAll()])
+  try { madeFolder().delete() } catch { /* nothing made */ }
 }
 
 export default function App() {
@@ -158,7 +172,7 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null)
   const [settings, setSettings] = useState<Settings>({})
   const [notice, setNotice] = useState('')
-  const [step, setStep] = useState<'welcome' | 'login' | 'signup' | 'code'>('welcome')
+  const [step, setStep] = useState<Step>('welcome')
 
   const signOut = useCallback(async (message = '') => {
     api.setToken(null)
@@ -168,14 +182,23 @@ export default function App() {
     setUser(null)
     clearDownloads()
     await clearSession()
+    // With an own key, signing out leaves nothing of it on the phone.
+    if (ownSettings()) {
+      await clearOwn()
+      await unlinkComposio()
+      await deleteOwnData()
+    }
   }, [])
 
   useEffect(() => {
     api.onSessionEnded(() => { signOut('Your session has ended. Sign in again.') })
     ;(async () => {
-      const [session, saved] = await Promise.all([loadSession(), loadSettings(), loadDrafts()])
+      const [session, saved, own] = await Promise.all([loadSession(), loadSettings(), loadOwn(), loadDrafts()])
       setSettings(saved)
-      if (session) {
+      if (own) {
+        setUser(ownUser(own))
+        setSignedIn(true)
+      } else if (session) {
         api.setToken(session.token)
         setUser(session.user)
         setSignedIn(true)
@@ -213,6 +236,11 @@ export default function App() {
           await saveSession(token, account)
           api.setToken(token)
           setUser(account)
+          setNotice('')
+          setSignedIn(true)
+        }} onOwnKey={async (own) => {
+          await saveOwn(own)
+          setUser(ownUser(own))
           setNotice('')
           setSignedIn(true)
         }} />}</Appear>

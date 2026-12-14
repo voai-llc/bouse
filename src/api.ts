@@ -2,6 +2,9 @@
 // /api/ai and connected apps (Composio) at /api/ai/mcp. See the backend's AI_CHAT.md.
 import { fetch as streamingFetch } from 'expo/fetch'
 import { createEventParser, type AiEvent } from './sse'
+import * as local from './local/backend'
+import { ownMode } from './own'
+import { madeFile, madeFiles } from './local/tools'
 
 export const API_BASE = (process.env.EXPO_PUBLIC_API_URL || 'https://api.voai.im/api').replace(/\/+$/, '')
 export const CHAT_MODEL = 'deepseek-ai/DeepSeek-V4.1-Flash-1017'
@@ -43,17 +46,8 @@ export type Message = {
 export type Chat = { id: string; title: string; updatedAt?: string; snippet?: string }
 export type Allowance = { limit: number; used: number; remaining: number; resetAt?: string }
 
-export class ApiError extends Error {
-  status?: number
-  code?: string
-  chatId?: string
-  /** The server itself reported the failure, so the connection was not lost. */
-  answered?: boolean
-  constructor(message: string, details: Partial<ApiError> = {}) {
-    super(message)
-    Object.assign(this, details)
-  }
-}
+export { ApiError } from './errors'
+import { ApiError } from './errors'
 
 let token: string | null = null
 let onSignedOut: () => void = () => {}
@@ -106,24 +100,26 @@ export const getAccount = async () => (await json<{ user: User }>('/auth/me')).u
 // ---- Chat ----
 // Bouse has its own endpoints on the VOAI server (BOUSE.js): its own prompt and its own chats.
 /** The person's chat with Bouse, kept on the server, or null before the first message. */
-export const bouseChat = async () => (await json<{ chat: Chat | null }>('/bouse/chat')).chat
+export const bouseChat = async () => (ownMode() ? local.bouseChat() : (await json<{ chat: Chat | null }>('/bouse/chat')).chat)
 /** Adds words to the answer Bouse is writing. Fails with 409 when it is no longer writing one. */
-export const interject = (chatId: string, content: string) => json(`/bouse/chats/${encodeURIComponent(chatId)}/interject`, { method: 'POST', body: { content } })
+export const interject = (chatId: string, content: string) => ownMode() ? local.interject(chatId, content) : json(`/bouse/chats/${encodeURIComponent(chatId)}/interject`, { method: 'POST', body: { content } })
 /** The person's emoji on a message, or null to take it away. */
-export const reactToMessage = (chatId: string, id: string, reaction: string | null) => json(`/bouse/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(id)}/reaction`, { method: 'PATCH', body: { reaction } })
+export const reactToMessage = (chatId: string, id: string, reaction: string | null) => ownMode() ? local.reactToMessage(chatId, id, reaction) : json(`/bouse/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(id)}/reaction`, { method: 'PATCH', body: { reaction } })
 /** Whether Bouse has something to say first. */
-export const helloDue = async () => (await json<{ due: boolean }>('/bouse/hello')).due
+// With the person's own key, Bouse does not write first: it would spend their money unasked.
+export const helloDue = async () => (ownMode() ? false : (await json<{ due: boolean }>('/bouse/hello')).due)
 /** Bouse writes first: the messages it saved at the end of the chat. */
 export const hello = () => json<{ chatId?: string; messages: Message[] }>('/bouse/hello', { method: 'POST', body: {} })
-export const getChat = (id: string, signal?: AbortSignal) => json<{ chat: Chat; messages: Message[]; running?: boolean }>(`/ai/chats/${encodeURIComponent(id)}`, { signal })
+export const getChat = (id: string, signal?: AbortSignal) => ownMode() ? local.getChat(id) : json<{ chat: Chat; messages: Message[]; running?: boolean }>(`/ai/chats/${encodeURIComponent(id)}`, { signal })
 export const renameChat = (id: string, title: string) => json(`/ai/chats/${encodeURIComponent(id)}`, { method: 'PATCH', body: { title } })
-export const deleteChat = (id: string) => json(`/ai/chats/${encodeURIComponent(id)}`, { method: 'DELETE' })
-export const rateMessage = (chatId: string, id: string, rating: 'up' | 'down' | null) => json(`/ai/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(id)}`, { method: 'PATCH', body: { rating } })
-export const stopAnswer = (chatId: string) => json(`/ai/chats/${encodeURIComponent(chatId)}/stop`, { method: 'POST', body: {} })
+export const deleteChat = (id: string) => ownMode() ? local.deleteChat(id) : json(`/ai/chats/${encodeURIComponent(id)}`, { method: 'DELETE' })
+export const rateMessage = (chatId: string, id: string, rating: 'up' | 'down' | null) => ownMode() ? local.rateMessage(chatId, id, rating) : json(`/ai/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(id)}`, { method: 'PATCH', body: { rating } })
+export const stopAnswer = (chatId: string) => ownMode() ? local.stopAnswer(chatId) : json(`/ai/chats/${encodeURIComponent(chatId)}/stop`, { method: 'POST', body: {} })
 export const getLimits = () => json<{ plan: string; daily?: Allowance; monthly?: Allowance; images?: any; documents?: any }>('/ai/limits')
 export type CloudFile = { filename: string; size: number; folder: string; kind: string; modifiedAt?: string }
-export const listFiles = async () => (await json<{ files: CloudFile[] }>('/files')).files
+export const listFiles = async () => (ownMode() ? madeFiles() : (await json<{ files: CloudFile[] }>('/files')).files)
 export const deleteFile = async (name: string) => {
+  if (ownMode()) { madeFile(name).delete(); return }
   const result = await json<{ success?: boolean; error?: string }>(`/files/${encodeURIComponent(name)}`, { method: 'DELETE' })
   if (result.success === false) throw new ApiError(result.error || 'That file could not be deleted.')
 }
@@ -132,13 +128,14 @@ export const fileUrl = (name: string) => `${API_BASE}/files/download/${encodeURI
 type Stream = { signal: AbortSignal; onEvent: (event: AiEvent) => void }
 
 export async function streamMessage({ chatId, content, attachments, regenerate, signal, onEvent }: Stream & { chatId: string | null; content: string; attachments?: { name: string; data: string }[]; regenerate?: boolean }) {
+  if (ownMode()) return local.streamMessage({ chatId, content, attachments, regenerate, signal, onEvent })
   // `background` keeps the answer being written if the app is put away.
   const response = await send('/bouse/messages', { method: 'POST', signal, body: { ...(chatId ? { chatId } : {}), content, ...(attachments?.length ? { attachments } : {}), model: CHAT_MODEL, search: 'auto', ...(regenerate ? { regenerate } : {}), stream: true, background: true } })
   return readAnswer(response, onEvent)
 }
 
 /** Follow an answer the server is already writing. */
-export const watchAnswer = async (chatId: string, { signal, onEvent }: Stream) => readAnswer(await send(`/ai/chats/${encodeURIComponent(chatId)}/stream`, { signal }), onEvent)
+export const watchAnswer = async (chatId: string, { signal, onEvent }: Stream) => ownMode() ? Promise.reject(new ApiError('Nothing is being written.', { status: 404, answered: true })) : readAnswer(await send(`/ai/chats/${encodeURIComponent(chatId)}/stream`, { signal }), onEvent)
 
 async function readAnswer(response: Awaited<ReturnType<typeof send>>, onEvent: (event: AiEvent) => void) {
   const reader = response.body!.getReader()

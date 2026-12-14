@@ -1,0 +1,51 @@
+# Bouse
+
+A personal AI agent for Android that you talk to like a friend in a chat. Bouse does things for you: it reads pages, remembers what matters to you, makes charts, pages and files, and works in your apps (Gmail, Calendar, Slack and more) through your own [Composio](https://composio.dev) account.
+
+Built with Expo (React Native) and TypeScript.
+
+## Two ways to use it
+
+**Your own AI key.** No account needed. Bouse runs on your phone with any OpenAI-compatible provider: DeepSeek, OpenAI, OpenRouter, Groq, or your own server.
+- Your key is kept in the phone's secure storage and sent only to your provider.
+- Your chat, memory and files stay on the phone.
+- Link a Composio account in Apps for web search and your apps. The phone signs in to Composio directly.
+- Before Bouse sends, posts, deletes or changes anything in your apps, it shows an **Allow** card and waits for your tap.
+
+**A VOAI account.** Bouse uses the hosted VOAI server: its plans and limits, plus voice typing, documents and images made on the server, and answers that keep going when the app is closed.
+
+## Own-key mode: what's there
+
+| Works | Not yet |
+| --- | --- |
+| Chat with several messages in a row, emoji reactions, sending while Bouse works | Voice typing |
+| Reading web pages (public https only) | Word and PowerPoint files, images |
+| Memory on the phone | Answers keep going only while the app is open |
+| Charts and interactive pages, opened in a sandboxed web view | Bouse writing first |
+| PDF, Excel, CSV, text and calendar files | |
+| Your apps and web search through Composio | |
+
+Your provider bills you for what Bouse uses. Each answer is capped at 10 tool steps.
+
+## Build
+
+```sh
+npm install
+npx expo prebuild --platform android
+cd android && ./gradlew assembleRelease
+```
+
+The build is for arm64 phones only (`plugins/withArm64Only.js`). Release signing reads `android/keystore.properties`, which is not in the repo; without it, sign with your own key.
+
+## Tests
+
+```sh
+npx tsx --test tests/*.test.ts
+```
+
+## Code map
+
+- `src/local/`: own-key mode. `agent.ts` is the tool-calling loop; `tools.ts` the tools; `mcp.ts` the Composio sign-in and MCP client; `safety.ts` the Allow rules and page checks; `prompt.ts` Bouse's instructions; `store.ts` what is kept on the phone; `backend.ts` gives the screens the same calls as the server.
+- `src/api.ts`: the VOAI server, or `src/local/backend.ts` with an own key.
+- `src/useChat.ts`, `src/bubbles.ts`: the chat.
+- `src/screens/`, `src/components/`: the screens.

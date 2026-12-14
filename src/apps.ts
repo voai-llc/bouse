@@ -4,6 +4,8 @@ import * as WebBrowser from 'expo-web-browser'
 import { createContext, createElement, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AppState } from 'react-native'
 import * as api from './api'
+import * as ownApps from './local/mcp'
+import { ownMode } from './own'
 import type { AppsStatus, McpServer } from './api'
 
 export type CatalogApp = { slug: string; name: string }
@@ -75,6 +77,9 @@ const isComposio = (server: McpServer) => server.host === 'connect.composio.dev'
 /** What Bouse asks itself when the person taps Connect on one app. */
 export const connectRequest = (name: string) => `${mentionOf(COMPOSIO_NAME)} Connect my ${name} account. Give me the sign-in link.`
 
+/** With an own key, Composio is linked from the phone; every change is asked about in the chat. */
+const OWN_COMPOSIO: api.McpServer = { id: 'own-composio', name: 'Composio', host: 'connect.composio.dev', auth: 'signin', allowChanges: true }
+
 export type Pending = 'opening' | 'checking' | null
 type Apps = {
   status: AppsStatus | null
@@ -129,14 +134,13 @@ export function AppsProvider({ children, onAsk }: { children: ReactNode; onAsk: 
     const server = linked.current
     if (!server) { setConnections({}); return }
     try {
-      const found = await api.composioConnections(server.id, [...asked.current])
+      const found = ownMode() ? await ownApps.connectionStatuses([...asked.current]) : await api.composioConnections(server.id, [...asked.current])
       if (alive.current) setConnections(found)
     } catch { /* the statuses stay as they were */ }
   }, [])
 
   const read = useCallback(async () => {
-    const list = await api.listServers()
-    const found = list.servers.find(isComposio) || null
+    const found = ownMode() ? ((await ownApps.composioLinked()) ? OWN_COMPOSIO : null) : (await api.listServers()).servers.find(isComposio) || null
     if (alive.current) {
       const was = linked.current
       linked.current = found
@@ -155,7 +159,7 @@ export function AppsProvider({ children, onAsk }: { children: ReactNode; onAsk: 
 
   const refresh = useCallback(async () => {
     try {
-      const next = await api.getApps()
+      const next = ownMode() ? { allowed: true, available: true, enabled: true } : await api.getApps()
       if (!alive.current) return
       setStatus(next)
       if (next.allowed) await read()
@@ -175,6 +179,16 @@ export function AppsProvider({ children, onAsk }: { children: ReactNode; onAsk: 
     if (pending) return
     setPending('opening')
     setError('')
+    if (ownMode()) {
+      // With an own key, the phone signs in to Composio itself.
+      try {
+        if (await ownApps.linkComposio()) await read()
+      } catch (failure: any) {
+        setError(failure.message)
+      }
+      setPending(null)
+      return
+    }
     let result: Awaited<ReturnType<typeof api.addServer>>
     try {
       result = await api.addServer({ url: COMPOSIO_URL, name: COMPOSIO_NAME, allowChanges: true })
@@ -202,7 +216,8 @@ export function AppsProvider({ children, onAsk }: { children: ReactNode; onAsk: 
   const unlinkComposio = useCallback(async () => {
     if (!composio) return
     try {
-      await api.removeServer(composio.id)
+      if (ownMode()) await ownApps.unlinkComposio()
+      else await api.removeServer(composio.id)
       linked.current = null
       setComposio(null)
       setConnections({})
@@ -216,6 +231,7 @@ export function AppsProvider({ children, onAsk }: { children: ReactNode; onAsk: 
     if (!composio) return
     const before = composio
     setComposio({ ...composio, allowChanges: allow })
+    if (ownMode()) return
     try {
       await api.updateServer(composio.id, { allowChanges: allow })
     } catch (failure: any) {

@@ -8,15 +8,16 @@ import { Mascot } from '../components/Mascot'
 import { Appear } from '../components/motion'
 import { Button, T } from '../components/ui'
 import { colors, fonts, themed } from '../theme'
+import { cleanBaseUrl, PROVIDERS, type OwnSettings } from '../own'
 
 const SITE = 'https://www.voai.im'
-type Step = 'welcome' | 'login' | 'signup' | 'code'
+export type Step = 'welcome' | 'login' | 'signup' | 'code' | 'own'
 
 function Field(props: TextInputProps) {
   return <TextInput placeholderTextColor={colors.faint} style={styles.field} cursorColor={colors.mine} accessibilityLabel={props.placeholder} autoCorrect={false} {...props} />
 }
 
-export function SignInScreen({ step, onStep, notice, onSignedIn }: { step: Step; onStep: (step: Step) => void; notice: string; onSignedIn: (token: string, user: User) => Promise<void> }) {
+export function SignInScreen({ step, onStep, notice, onSignedIn, onOwnKey }: { step: Step; onStep: (step: Step) => void; notice: string; onSignedIn: (token: string, user: User) => Promise<void>; onOwnKey: (settings: OwnSettings) => Promise<void> }) {
   const insets = useSafeAreaInsets()
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -87,7 +88,7 @@ export function SignInScreen({ step, onStep, notice, onSignedIn }: { step: Step;
   return <View style={styles.screen}>
     <KeyboardAvoidingView style={styles.screen} behavior="padding">
       <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 20 }]} keyboardShouldPersistTaps="handled">
-        {step === 'welcome' ? <>
+        {step === 'own' ? <OwnKeyForm onDone={onOwnKey} onBack={() => onStep('welcome')} /> : step === 'welcome' ? <>
           <Appear offset={28} style={styles.hero}>
             <Mascot size={140} />
             <T weight="bold" style={styles.brand}>Bouse</T>
@@ -100,6 +101,7 @@ export function SignInScreen({ step, onStep, notice, onSignedIn }: { step: Step;
             <Button label="Log in with VOAI" onPress={() => onStep('login')} />
             <T style={styles.small}>Bouse uses your VOAI account. One account works in both apps.</T>
             <T style={styles.switch}>New here? <T weight="bold" style={styles.link} onPress={() => onStep('signup')}>Create an account</T></T>
+            <T style={styles.switch} onPress={() => onStep('own')}>Have your own AI key? <T weight="bold" style={styles.link}>Use it instead</T></T>
           </Appear>
         </> : <>
           <Appear key={`head-${step}`} style={styles.formHead}>
@@ -129,7 +131,77 @@ export function SignInScreen({ step, onStep, notice, onSignedIn }: { step: Step;
   </View>
 }
 
+/** Bouse on the phone with the person's own AI provider: no VOAI account. */
+function OwnKeyForm({ onDone, onBack }: { onDone: (settings: OwnSettings) => Promise<void>; onBack: () => void }) {
+  const [provider, setProvider] = useState(PROVIDERS[0])
+  const [baseUrl, setBaseUrl] = useState(PROVIDERS[0].baseUrl)
+  const [apiKey, setApiKey] = useState('')
+  const [model, setModel] = useState('')
+  const [models, setModels] = useState<string[]>([])
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const pick = (next: typeof PROVIDERS[number]) => { setProvider(next); setBaseUrl(next.baseUrl); setModels([]); setModel('') }
+
+  // The key is checked by listing the provider's models, which costs nothing.
+  async function check() {
+    setError('')
+    let url: string
+    try { url = cleanBaseUrl(baseUrl) } catch (failure: any) { setError(failure.message); return }
+    if (!apiKey.trim()) { setError('Paste your API key.'); return }
+    setBusy(true)
+    try {
+      const response = await fetch(`${url}/models`, { headers: { Authorization: `Bearer ${apiKey.trim()}` } })
+      if (response.status === 401 || response.status === 403) throw new Error('Your provider did not accept this key.')
+      const data: any = response.ok ? await response.json().catch(() => null) : null
+      const found: string[] = Array.isArray(data?.data) ? data.data.map((item: any) => String(item.id)).filter(Boolean).slice(0, 200) : []
+      if (!model.trim()) {
+        if (!found.length) { setModels([]); throw new Error('Type the name of the model to use.') }
+        setModels(found)
+        if (found.length === 1) setModel(found[0])
+        else { setBusy(false); return }
+      }
+      const chosen = model.trim() || found[0]
+      await onDone({ baseUrl: url, apiKey: apiKey.trim(), model: chosen, provider: PROVIDERS.find((item) => item.baseUrl === url)?.name || new URL(url).hostname, ...(name.trim() ? { name: name.trim() } : {}) })
+    } catch (failure: any) {
+      setError(failure.message === 'Network request failed' ? 'Could not reach that address.' : failure.message)
+    }
+    setBusy(false)
+  }
+
+  return <>
+    <Appear style={styles.formHead}>
+      <Mascot size={72} working={busy} />
+      <T weight="medium" style={styles.headline}>Use your own AI key</T>
+      <T style={styles.lead}>Bouse runs on your phone with your provider. Your key stays on this phone and is sent only to the provider. Your chat and memory stay here too.</T>
+    </Appear>
+    <Appear delay={80} style={styles.actions}>
+      <View style={styles.chips}>
+        {PROVIDERS.map((item) => <T key={item.name} weight={item === provider ? 'bold' : 'regular'} onPress={() => pick(item)} style={[styles.chip, item === provider && styles.chipOn]}>{item.name}</T>)}
+        <T weight={!PROVIDERS.includes(provider) ? 'bold' : 'regular'} onPress={() => { setProvider({ name: 'Other', baseUrl: '', keys: '' }); setBaseUrl(''); setModels([]) }} style={[styles.chip, !PROVIDERS.includes(provider) && styles.chipOn]}>Other</T>
+      </View>
+      {!PROVIDERS.includes(provider) && <Field placeholder="https://your-provider.com/v1" value={baseUrl} onChangeText={setBaseUrl} autoCapitalize="none" keyboardType="url" />}
+      <Field placeholder="API key" value={apiKey} onChangeText={setApiKey} secureTextEntry autoCapitalize="none" autoCorrect={false} />
+      {provider.keys ? <T style={styles.switch} onPress={() => Linking.openURL(provider.keys)}>Get a key from <T weight="bold" style={styles.link}>{provider.name}</T></T> : null}
+      <Field placeholder="Model (blank to choose from a list)" value={model} onChangeText={setModel} autoCapitalize="none" autoCorrect={false} />
+      {models.length > 1 && !model ? <ScrollView style={styles.models} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+        {models.map((item) => <T key={item} onPress={() => setModel(item)} style={styles.model} numberOfLines={1}>{item}</T>)}
+      </ScrollView> : null}
+      <Field placeholder="Your name (optional)" value={name} onChangeText={setName} autoCapitalize="words" />
+      {error ? <T style={styles.error}>{error}</T> : null}
+      <Button label={models.length > 1 && !model ? 'Choose a model above' : 'Start'} busy={busy} disabled={busy || (models.length > 1 && !model)} onPress={check} />
+      <T style={styles.small}>Your provider bills you for what Bouse uses. Web search and apps need a Composio account, linked later in Apps.</T>
+      <Button kind="quiet" label="Back" onPress={onBack} />
+    </Appear>
+  </>
+}
+
 const styles = themed(() => StyleSheet.create({
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
+  chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18, backgroundColor: colors.theirs, overflow: 'hidden', color: colors.muted },
+  chipOn: { color: colors.text, borderWidth: 1, borderColor: colors.bouse },
+  models: { maxHeight: 220, borderRadius: 18, backgroundColor: colors.theirs },
+  model: { paddingHorizontal: 18, paddingVertical: 12, color: colors.text },
   screen: { flex: 1 },
   content: { flexGrow: 1, justifyContent: 'space-between', paddingHorizontal: 24, gap: 24 },
   hero: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 },
