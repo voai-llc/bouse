@@ -1,6 +1,13 @@
-# Bouse
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/wordmark-dark.png">
+    <img src="docs/wordmark-light.png" alt="Bouse" height="96">
+  </picture>
+</p>
 
-A personal AI agent for Android that you talk to like a friend in a chat. Bouse does things for you: it reads pages, remembers what matters to you, makes charts, pages and files, and works in your apps (Gmail, Calendar, Slack and more) through your own [Composio](https://composio.dev) account.
+<p align="center">A personal AI agent for Android that you talk to like a friend.</p>
+
+Bouse does things for you: it reads pages, remembers what matters to you, makes charts, pages and files, and works in your apps (Gmail, Calendar, Slack and more) through your own [Composio](https://composio.dev) account.
 
 Built with Expo (React Native) and TypeScript.
 
@@ -49,3 +56,7 @@ npx tsx --test tests/*.test.ts
 - `src/api.ts`: the VOAI server, or `src/local/backend.ts` with an own key.
 - `src/useChat.ts`, `src/bubbles.ts`: the chat.
 - `src/screens/`, `src/components/`: the screens.
+
+## License
+
+The code is [MIT](LICENSE). The Bouse name and mascot, and the VOAI name and logo, are not covered by the code license: see [TRADEMARKS.md](TRADEMARKS.md).
