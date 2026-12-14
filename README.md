@@ -7,9 +7,25 @@
 
 <p align="center">A personal AI agent for Android that you talk to like a friend.</p>
 
+<p align="center">
+  <img src="docs/screenshots/welcome.jpg" width="24%" alt="Welcome screen: Bouse, with Continue with VOAI and Use your own API key">
+  <img src="docs/screenshots/chat.jpg" width="24%" alt="A chat: Bouse searches the web and answers with sources">
+  <img src="docs/screenshots/hold.jpg" width="24%" alt="Holding a message: the chat blurs, with reactions above and Copy, Share and Report below">
+  <img src="docs/screenshots/apps.jpg" width="24%" alt="Apps: Gmail, Google Docs, Notion and Instagram connected through Composio">
+</p>
+
 Bouse does things for you: it reads pages, remembers what matters to you, makes charts, pages and files, and works in your apps (Gmail, Calendar, Slack and more) through your own [Composio](https://composio.dev) account.
 
+- **Chat like texting.** Bouse can send a few messages in a row and react to yours with an emoji. Hold any message to react, copy, share or report it.
+- **Send while it works.** Add to, correct or cancel a task mid-way; Bouse picks your message up at its next step.
+- **Your apps.** Gmail, Calendar, Docs, Notion, Slack and hundreds more through your own Composio account. Bouse asks before it sends, posts or deletes anything.
+- **Things it makes.** Charts, small interactive pages, and PDF, Excel, CSV and calendar files.
+
 Built with Expo (React Native) and TypeScript.
+
+## Download
+
+Get the APK from [Releases](https://github.com/voai-llc/bouse/releases). It is for 64-bit Android phones (arm64).
 
 ## Two ways to use it
 
