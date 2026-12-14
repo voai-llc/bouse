@@ -1,5 +1,6 @@
 // Own-key mode's stand-in for the VOAI server: the same calls and events as api.ts, answered on
 // the phone. The chat screen does not know which one it is talking to.
+import { fetch as streamingFetch } from 'expo/fetch'
 import { File } from 'expo-file-system'
 import type { Chat, Message } from '../api'
 import { ApiError } from '../errors'
@@ -64,9 +65,14 @@ function history(messages: Message[]): ChatTurn[] {
     if (chars > HISTORY_CHARS) break
     turns.unshift({ role: item.role, content: text })
   }
-  // A provider wants the user to speak first.
+  // A provider wants the user to speak first, and no two turns of the same speaker in a row.
   while (turns[0]?.role === 'assistant') turns.shift()
-  return turns
+  return turns.reduce<ChatTurn[]>((list, turn) => {
+    const last = list.at(-1)
+    if (last && last.role === turn.role && typeof last.content === 'string') last.content += turn.role === 'assistant' ? `<next>${turn.content}` : `\n\n${turn.content}`
+    else list.push({ ...turn })
+    return list
+  }, [])
 }
 
 /** The question with its files: pictures for models that see, text files as text. */
@@ -130,6 +136,9 @@ export async function streamMessage({ chatId, content, attachments, regenerate, 
   const run = { chatId: chat.id, abort, inbox: [] as string[], taken: 0 }
   running = run
   onEvent({ type: 'start', chatId: chat.id })
+  // What was written so far, kept if the person stops the answer.
+  let written = ''
+  const tell = (event: AiEvent) => { if (event.type === 'delta') written += event.text; onEvent(event) }
   try {
     const memories = await store.getMemories()
     const composio = await composioLinked()
@@ -139,7 +148,7 @@ export async function streamMessage({ chatId, content, attachments, regenerate, 
       { role: 'user', content: regenerate ? userMessage.content : questionOf(content, attachments) },
     ]
     const done = await runAgent({
-      provider: own, fetch: (url, init) => fetch(url, init), messages, signal: abort.signal, onEvent,
+      provider: own, fetch: (url, init) => streamingFetch(url, init), messages, signal: abort.signal, onEvent: tell,
       tools: await ownTools(abort.signal),
       approve: (request) => askApproval(request, abort.signal),
       inbox: { take: () => { const items = run.inbox.splice(0); run.taken += items.length; return items }, waiting: () => run.inbox.length > 0 },
@@ -160,8 +169,17 @@ export async function streamMessage({ chatId, content, attachments, regenerate, 
     const finalChat: Chat = (await store.getChat()) || chat
     return { type: 'done', chat: finalChat, userMessage: question, message: made[made.length - 1], messages: [question, ...made] } as AiEvent
   } catch (error: any) {
-    if (abort.signal.aborted) throw new ApiError('Stopped.', { status: 499, answered: true })
-    if (error instanceof ApiError) throw error
+    if (abort.signal.aborted) {
+      // A stopped answer keeps its question and what was written, as on the server.
+      if (written.trim()) {
+        const partial: Message = { id: store.newId('a'), role: 'assistant', content: splitAnswer(written).filter((row) => row.role === 'assistant').map((row: any) => row.content).join('\n\n'), status: 'stopped' }
+        if (regenerate) await store.replaceMessages([...saved, partial]).catch(() => {})
+        else await store.appendMessages([userMessage, partial]).catch(() => {})
+      }
+      throw new ApiError('Stopped.', { status: 499, answered: true })
+    }
+    // The answer is made here: there is no connection to pick up again.
+    if (error instanceof ApiError) { error.answered = true; throw error }
     throw new ApiError(error?.message || 'Something went wrong.', { answered: true })
   } finally {
     signal.removeEventListener('abort', stopWith)

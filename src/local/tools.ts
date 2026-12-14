@@ -44,6 +44,8 @@ const readPage: Tool = {
       if (!next) break
       url = publicUrl(new URL(next, url).toString())
     }
+    // The phone may follow redirects itself: where it ended up is checked too.
+    if (response?.url) url = publicUrl(response.url)
     if (!response || !response.ok) throw new Error(`The page answered ${response?.status || 'nothing'}.`)
     const type = response.headers.get('content-type') || ''
     if (!/text|json|xml/.test(type)) throw new Error('That address is not a page of text.')
@@ -63,8 +65,9 @@ const forgetTool: Tool = {
 }
 
 const PAGE_CSP = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:\">"
+// The parser moves a leading meta tag into the head, so a whole document gets it too.
 const pageOf = (title: string, body: string) => /<html[\s>]/i.test(body)
-  ? body.replace(/<head([^>]*)>/i, `<head$1>${PAGE_CSP}`)
+  ? `${PAGE_CSP}${body.replace(/^\s*<!doctype[^>]*>/i, '')}`
   : `<!DOCTYPE html><html><head><meta charset="utf-8">${PAGE_CSP}<meta name="viewport" content="width=device-width, initial-scale=1"><title>${title.replace(/</g, '&lt;')}</title><style>body{font-family:system-ui,sans-serif;margin:16px;color:#e9e9ef;background:#111114}</style></head><body>${body}</body></html>`
 
 const makePage: Tool = {

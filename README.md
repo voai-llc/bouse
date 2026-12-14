@@ -35,7 +35,7 @@ npx expo prebuild --platform android
 cd android && ./gradlew assembleRelease
 ```
 
-The build is for arm64 phones only (`plugins/withArm64Only.js`). Release signing reads `android/keystore.properties`, which is not in the repo; without it, sign with your own key.
+The build is for arm64 phones only (`plugins/withArm64Only.js`). Release builds are signed with your own key: point `VOAI_SIGNING_PROPERTIES` at a properties file (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`), or put it at `~/.voai-signing/voai-release.properties`. No key is in the repo.
 
 ## Tests
 

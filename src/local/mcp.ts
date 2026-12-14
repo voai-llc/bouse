@@ -105,13 +105,14 @@ async function replyOf(response: Response, id: number) {
   try { return JSON.parse(text) } catch { return null }
 }
 
-async function rpc(method: string, params: unknown, signal?: AbortSignal, retried = false): Promise<any> {
+async function rpc(method: string, params: unknown, signal?: AbortSignal, retried = false, opening = false): Promise<any> {
+  if (!opening && starting) await starting
   const id = nextId++
   const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': VERSION, Authorization: `Bearer ${await accessToken()}` }
   if (session?.id) headers['Mcp-Session-Id'] = session.id
   const response = await fetch(COMPOSIO_URL, { method: 'POST', headers, signal, body: JSON.stringify({ jsonrpc: '2.0', id, method, params }) })
-  if (response.status === 401 && !retried) { await accessToken(true); return rpc(method, params, signal, true) }
-  if (response.status === 404 && session?.id && !retried) { session = null; await start(signal); return rpc(method, params, signal, true) }
+  if (response.status === 401 && !retried) { await accessToken(true); return rpc(method, params, signal, true, opening) }
+  if (response.status === 404 && session?.id && !retried && !opening) { session = null; await start(signal); return rpc(method, params, signal, true) }
   if (!response.ok) throw new Error(response.status === 401 ? 'The sign-in to Composio ended. Link it again in Apps.' : `Composio could not be reached (${response.status}).`)
   const sessionId = response.headers.get('mcp-session-id')
   if (sessionId && session) session.id = sessionId
@@ -121,18 +122,25 @@ async function rpc(method: string, params: unknown, signal?: AbortSignal, retrie
   return reply.result
 }
 
-async function start(signal?: AbortSignal) {
-  if (session) return
+let starting: Promise<void> | null = null
+/** Opens the MCP session once; calls made meanwhile wait for it. */
+function start(signal?: AbortSignal) {
+  if (session) return starting || Promise.resolve()
   session = {}
-  try {
-    await rpc('initialize', { protocolVersion: VERSION, capabilities: {}, clientInfo: { name: 'Bouse', version: '1' } }, signal)
-    const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': VERSION, Authorization: `Bearer ${await accessToken()}` }
-    if (session.id) headers['Mcp-Session-Id'] = session.id
-    await fetch(COMPOSIO_URL, { method: 'POST', headers, signal, body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) }).catch(() => {})
-  } catch (error) {
-    session = null
-    throw error
-  }
+  starting = (async () => {
+    try {
+      await rpc('initialize', { protocolVersion: VERSION, capabilities: {}, clientInfo: { name: 'Bouse', version: '1' } }, signal, false, true)
+      const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': VERSION, Authorization: `Bearer ${await accessToken()}` }
+      if (session?.id) headers['Mcp-Session-Id'] = session.id
+      await fetch(COMPOSIO_URL, { method: 'POST', headers, signal, body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) }).catch(() => {})
+    } catch (error) {
+      session = null
+      throw error
+    } finally {
+      starting = null
+    }
+  })()
+  return starting
 }
 
 export type McpTool = { name: string; description?: string; inputSchema?: Record<string, unknown> }

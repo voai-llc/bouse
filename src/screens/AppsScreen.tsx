@@ -1,5 +1,6 @@
 // Apps: the person's own Composio account, and the apps they reach through it.
 // Composio has more than a thousand apps, not only the ones listed here.
+import { ownMode } from '../own'
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Linking, RefreshControl, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -24,13 +25,13 @@ function ComposioCard() {
       </View>
     </View>
     {linked ? <>
-      <View style={styles.toggle}>
+      {ownMode() ? <T style={styles.small}>Bouse asks before it sends, posts, deletes or changes anything: tap Allow in the chat.</T> : <View style={styles.toggle}>
         <View style={styles.fill}>
           <T weight="medium">Let Bouse act in your apps</T>
           <T style={styles.small}>Send, post, create and change things. Off: Bouse only reads.</T>
         </View>
         <Switch value={linked.allowChanges} onValueChange={(value) => apps.setChanges(value)} trackColor={{ true: colors.mine, false: '#3a3a3c' }} thumbColor="#ffffff" />
-      </View>
+      </View>}
       <Springy accessibilityRole="button" onPress={() => apps.unlinkComposio()} style={styles.unlink}>
         <T weight="medium" style={styles.unlinkText}>Unlink Composio</T>
       </Springy>
