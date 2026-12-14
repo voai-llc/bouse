@@ -1,6 +1,6 @@
 // The conversation with Bouse, laid out like a messaging app.
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Pressable, Share, StyleSheet, View } from 'react-native'
+import { ActivityIndicator, AppState, FlatList, KeyboardAvoidingView, Pressable, Share, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Message } from '../api'
 import { toBubbles } from '../bubbles'
@@ -8,7 +8,7 @@ import { Bubble, type Actions } from '../components/Bubble'
 import { ApprovalCard } from '../components/ApprovalCard'
 import { Composer } from '../components/Composer'
 import { Fade } from '../components/Fade'
-import { Mascot } from '../components/Mascot'
+import { Mascot, type Mood } from '../components/Mascot'
 import { Appear, Springy } from '../components/motion'
 import { Icon, T } from '../components/ui'
 import { colors, themed } from '../theme'
@@ -16,11 +16,30 @@ import type { useChat } from '../useChat'
 
 const INVITE = 'I use Bouse, an assistant that gets things done in my apps. Make a VOAI account to try it: https://www.voai.im'
 
+const QUIET = 3 * 60 * 60 * 1000
+
+/** Bouse's face: thinking, at its laptop while it works, asleep at night or after a quiet while. */
+function useMood(chat: ReturnType<typeof useChat>): Mood {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000)
+    const subscription = AppState.addEventListener('change', (state) => { if (state === 'active') setNow(Date.now()) })
+    return () => { clearInterval(timer); subscription.remove() }
+  }, [])
+  if (chat.thought || chat.greeting || (chat.busy && (!chat.status || chat.status.state === 'connecting') && !chat.messages.at(-1)?.content)) return 'thinking'
+  if (chat.busy) return 'working'
+  const hour = new Date(now).getHours()
+  const last = chat.messages.at(-1)?.createdAt
+  const quiet = last ? now - Date.parse(last) > QUIET : false
+  return hour < 6 || quiet ? 'sleeping' : 'happy'
+}
+
 export function ChatScreen({ chat, onMenu, onApps, onHold }: { chat: ReturnType<typeof useChat>; onMenu: () => void; onApps: () => void; onHold: NonNullable<Actions['onHold']> }) {
   const insets = useSafeAreaInsets()
   const [problem, setProblem] = useState('')
   const list = useRef<FlatList<Message>>(null)
   const [atEnd, setAtEnd] = useState(true)
+  const mood = useMood(chat)
 
   useEffect(() => { setProblem('') }, [chat.chatId])
   const shownProblem = problem || chat.error?.message || ''
@@ -53,7 +72,7 @@ export function ChatScreen({ chat, onMenu, onApps, onHold }: { chat: ReturnType<
       <View pointerEvents="box-none" style={[styles.header, { paddingTop: insets.top + 8 }]}>
         <Springy accessibilityRole="button" accessibilityLabel="Open the menu" onPress={onMenu} style={styles.headerButton}><Icon name="menu" size={24} /></Springy>
         <View style={styles.who} accessibilityRole="header" pointerEvents="none">
-          <View style={styles.avatar}><Mascot size={78} working={chat.busy} /></View>
+          <View style={styles.avatar}><Mascot size={78} working={chat.busy} mood={mood} /></View>
           <View style={styles.nameChip}><T weight="bold" style={styles.name}>Bouse</T></View>
         </View>
         <Springy accessibilityRole="button" accessibilityLabel="Invite a friend" onPress={() => Share.share({ message: INVITE }).catch(() => {})} style={styles.invite}>

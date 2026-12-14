@@ -1,12 +1,12 @@
 import * as WebBrowser from 'expo-web-browser'
 import { useEffect, useRef, useState } from 'react'
-import { KeyboardAvoidingView, Linking, ScrollView, StyleSheet, TextInput, View, type TextInputProps } from 'react-native'
+import { Image, KeyboardAvoidingView, Linking, ScrollView, StyleSheet, TextInput, View, type TextInputProps } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as api from '../api'
 import type { User } from '../api'
-import { Mascot } from '../components/Mascot'
+import { FULL_BODY, Mascot } from '../components/Mascot'
 import { Appear } from '../components/motion'
-import { Button, T } from '../components/ui'
+import { Button, Icon, T } from '../components/ui'
 import { colors, fonts, themed } from '../theme'
 import { cleanBaseUrl, PROVIDERS, type OwnSettings } from '../own'
 
@@ -90,23 +90,19 @@ export function SignInScreen({ step, onStep, notice, onSignedIn, onOwnKey }: { s
       <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 20 }]} keyboardShouldPersistTaps="handled">
         {step === 'own' ? <OwnKeyForm onDone={onOwnKey} onBack={() => onStep('welcome')} /> : step === 'welcome' ? <>
           <Appear offset={28} style={styles.hero}>
-            <Mascot size={140} />
+            <Image source={FULL_BODY} style={styles.body} resizeMode="contain" accessibilityIgnoresInvertColors />
             <T weight="bold" style={styles.brand}>Bouse</T>
-            <T weight="medium" style={styles.headline}>Things done, in a chat</T>
-            <T style={styles.lead}>Message Bouse like a friend. It reads your mail, calendar and files in the apps you connect, and makes documents and images.</T>
           </Appear>
           <Appear delay={140} style={styles.actions}>
             {notice || error ? <T style={styles.error}>{error || notice}</T> : null}
-            {googleButton}
-            <Button label="Log in with VOAI" onPress={() => onStep('login')} />
-            <T style={styles.small}>Bouse uses your VOAI account. One account works in both apps.</T>
-            <T style={styles.switch}>New here? <T weight="bold" style={styles.link} onPress={() => onStep('signup')}>Create an account</T></T>
-            <T style={styles.switch} onPress={() => onStep('own')}>Have your own AI key? <T weight="bold" style={styles.link}>Use it instead</T></T>
+            <Button label="Continue with VOAI" onPress={() => onStep('login')}
+              icon={<Image source={require('../../assets/voai-logo.png')} style={[styles.logo, { tintColor: colors.onStrong }]} />} />
+            <Button kind="quiet" label="Use your own API key" onPress={() => onStep('own')} icon={<Icon name="plug" size={20} />} />
           </Appear>
         </> : <>
           <Appear key={`head-${step}`} style={styles.formHead}>
             <Mascot size={72} working={Boolean(busy)} />
-            <T weight="medium" style={styles.headline}>{step === 'login' ? 'Log in with VOAI' : step === 'signup' ? 'Create a VOAI account' : 'Check your email'}</T>
+            <T weight="medium" style={styles.headline}>{step === 'login' ? 'Continue with VOAI' : step === 'signup' ? 'Create a VOAI account' : 'Check your email'}</T>
             {step === 'code' ? <T style={styles.lead}>{info}</T> : null}
           </Appear>
           <Appear key={`form-${step}`} delay={80} style={styles.actions}>
@@ -121,9 +117,10 @@ export function SignInScreen({ step, onStep, notice, onSignedIn, onOwnKey }: { s
             {step === 'signup' && <Button label="Send code" busy={busy === 'form'} disabled={!valid || password.length < 6 || Boolean(busy)} onPress={sendCode} />}
             {step === 'signup' && <T style={styles.small}>Use at least 6 characters. By creating an account you accept the <T style={[styles.small, styles.link]} onPress={() => Linking.openURL(`${SITE}/terms`)}>Terms</T> and <T style={[styles.small, styles.link]} onPress={() => Linking.openURL(`${SITE}/privacy`)}>Privacy Policy</T>.</T>}
             {step === 'code' && <Button label="Create account" busy={busy === 'form'} disabled={code.trim().length < 4 || Boolean(busy)} onPress={create} />}
-            {step === 'login' && <T style={styles.switch} onPress={() => Linking.openURL(`${SITE}/login`)}>Forgot your password? <T weight="bold" style={styles.link}>Reset it on voai.im</T></T>}
+            {step === 'login' && <T style={styles.switch}>New here? <T weight="bold" style={styles.link} onPress={() => onStep('signup')}>Create an account</T></T>}
+            {step === 'login' && <T style={styles.switch} onPress={() => Linking.openURL(`${SITE}/login`)}>Forgot your password? <T weight="bold" style={styles.link}>Reset it</T></T>}
             {step !== 'code' && googleButton}
-            <Button kind="quiet" label="Back" onPress={() => { attempt.current++; setBusy(''); onStep(step === 'code' ? 'signup' : 'welcome') }} />
+            <Button kind="quiet" label="Back" onPress={() => { attempt.current++; setBusy(''); onStep(step === 'code' ? 'signup' : step === 'signup' ? 'login' : 'welcome') }} />
           </Appear>
         </>}
       </ScrollView>
@@ -172,8 +169,8 @@ function OwnKeyForm({ onDone, onBack }: { onDone: (settings: OwnSettings) => Pro
   return <>
     <Appear style={styles.formHead}>
       <Mascot size={72} working={busy} />
-      <T weight="medium" style={styles.headline}>Use your own AI key</T>
-      <T style={styles.lead}>Bouse runs on your phone with your provider. Your key stays on this phone and is sent only to the provider. Your chat and memory stay here too.</T>
+      <T weight="medium" style={styles.headline}>Use your own API key</T>
+      <T style={styles.lead}>Your key, chat and memory stay on this phone.</T>
     </Appear>
     <Appear delay={80} style={styles.actions}>
       <View style={styles.chips}>
@@ -190,7 +187,6 @@ function OwnKeyForm({ onDone, onBack }: { onDone: (settings: OwnSettings) => Pro
       <Field placeholder="Your name (optional)" value={name} onChangeText={setName} autoCapitalize="words" />
       {error ? <T style={styles.error}>{error}</T> : null}
       <Button label={models.length > 1 && !model ? 'Choose a model above' : 'Start'} busy={busy} disabled={busy || (models.length > 1 && !model)} onPress={check} />
-      <T style={styles.small}>Your provider bills you for what Bouse uses. Web search and apps need a Composio account, linked later in Apps.</T>
       <Button kind="quiet" label="Back" onPress={onBack} />
     </Appear>
   </>
@@ -204,7 +200,9 @@ const styles = themed(() => StyleSheet.create({
   model: { paddingHorizontal: 18, paddingVertical: 12, color: colors.text },
   screen: { flex: 1 },
   content: { flexGrow: 1, justifyContent: 'space-between', paddingHorizontal: 24, gap: 24 },
-  hero: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 },
+  hero: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  body: { width: '78%', maxWidth: 320, aspectRatio: 668 / 900 },
+  logo: { width: 20, height: 20, resizeMode: 'contain' },
   brand: { fontSize: 44, fontFamily: fonts.heading, letterSpacing: -1.5, color: colors.bouse },
   headline: { fontSize: 26, fontFamily: fonts.heading, letterSpacing: -0.8, textAlign: 'center' },
   lead: { color: colors.muted, textAlign: 'center', lineHeight: 22, maxWidth: 320 },

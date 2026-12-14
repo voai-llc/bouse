@@ -38,6 +38,8 @@ export type Message = {
   reaction?: string | null
   /** Bouse's emoji on the person's message. */
   assistantReaction?: string | null
+  /** When it was written (ISO time). */
+  createdAt?: string
   /** Bouse wrote this without being asked. */
   unprompted?: boolean
   /** Words the person sent while this answer was being written; `at` is where they came in it. */

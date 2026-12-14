@@ -29,7 +29,8 @@ export async function ensureChat(title: string) {
 }
 
 export async function appendMessages(added: Message[]) {
-  const list = [...(await getMessages()), ...added].slice(-MAX_MESSAGES)
+  const at = new Date().toISOString()
+  const list = [...(await getMessages()), ...added.map((item) => ({ createdAt: at, ...item }))].slice(-MAX_MESSAGES)
   await write(MESSAGES, list)
   const chat = await getChat()
   if (chat) await write(CHAT, { ...chat, updatedAt: new Date().toISOString() })
