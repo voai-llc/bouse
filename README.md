@@ -7,6 +7,8 @@
 
 <p align="center">An open-source personal AI agent for Android that you talk to like a friend,<br>in the spirit of apps like Muse and ChatGPT's agents. Bring your own AI key.</p>
 
+<p align="center"><a href="https://bouse.voai.im"><b>bouse.voai.im</b></a></p>
+
 <p align="center">
   <img src="docs/screenshots/welcome.jpg" width="24%" alt="Welcome screen: Bouse, with Continue with VOAI and Use your own API key">
   <img src="docs/screenshots/chat.jpg" width="24%" alt="A chat: Bouse searches the web and answers with sources">
@@ -25,7 +27,7 @@ Built with Expo (React Native) and TypeScript.
 
 ## Download
 
-Get the APK from [Releases](https://github.com/voai-llc/bouse/releases). It is for 64-bit Android phones (arm64).
+Download the APK from [bouse.voai.im](https://bouse.voai.im) or from [Releases](https://github.com/voai-llc/bouse/releases). It is for 64-bit Android phones (arm64).
 
 ## Two ways to use it
 
