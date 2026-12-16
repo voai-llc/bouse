@@ -26,6 +26,7 @@ import { clearOwn, loadOwn, ownSettings, saveOwn, type OwnSettings } from './src
 import { unlinkComposio } from './src/local/mcp'
 import * as ownStore from './src/local/store'
 import { madeFolder } from './src/local/tools'
+import { Limits, upgrade } from './src/components/Limits'
 import { useUpdate } from './src/update'
 import { clearSession, loadChatId, loadDrafts, loadSession, loadSettings, saveChatId, saveSession, saveSettings, saveUser, type Settings } from './src/storage'
 import { colors, fonts, themed } from './src/theme'
@@ -42,6 +43,9 @@ function Home({ user, settings, onSettings, onSignOut }: { user: User | null; se
   const [tab, setTab] = useState<Tab>('chat')
   const [menu, setMenu] = useState(false)
   const [account, setAccount] = useState(false)
+  // The account sheet's second page: the plan's limits.
+  const [limits, setLimits] = useState(false)
+  const closeAccount = () => { setAccount(false); setLimits(false) }
   const update = useUpdate()
 
   // Everything is one chat. The server knows which it is, so it follows the person to a new phone;
@@ -93,7 +97,7 @@ function Home({ user, settings, onSettings, onSignOut }: { user: User | null; se
   const back = useRef<() => boolean>(() => false)
   back.current = () => {
     if (held) { setHeld(null); return true }
-    if (account) { setAccount(false); return true }
+    if (account) { closeAccount(); return true }
     if (menu) { setMenu(false); return true }
     if (tab !== 'chat') { setTab('chat'); return true }
     return false
@@ -141,7 +145,8 @@ function Home({ user, settings, onSettings, onSignOut }: { user: User | null; se
     <PageViewer />
     <HoldMenu held={held} blurTarget={blurTarget} onClose={() => setHeld(null)} onReact={chat.react} onReport={(message) => chat.rate(message, 'down')} />
 
-    <Sheet visible={account} onClose={() => setAccount(false)}>
+    <Sheet visible={account} onClose={closeAccount}>
+      {limits ? <Limits onBack={() => setLimits(false)} /> : <>
       <View style={styles.accountHead}>
         <View style={styles.initial}><T weight="bold" style={styles.initialText}>{(user?.name || user?.email || '?').slice(0, 1).toUpperCase()}</T></View>
         <View style={styles.fill}>
@@ -154,8 +159,15 @@ function Home({ user, settings, onSettings, onSignOut }: { user: User | null; se
         <T style={styles.fill}>Vibrate while Bouse writes</T>
         <Switch value={settings.vibrate !== false} onValueChange={(value) => onSettings({ ...settings, vibrate: value })} trackColor={{ true: colors.mine, false: '#3a3a3c' }} thumbColor="#ffffff" />
       </View>
+      {own ? null : <Springy accessibilityRole="button" onPress={() => setLimits(true)} style={styles.setting}>
+        <Icon name="usage" size={20} />
+        <T style={styles.fill}>Plan and limits</T>
+        <Icon name="chevron" size={18} color={colors.faint} />
+      </Springy>}
+      {!own && String(user?.plan || 'free').toLowerCase() === 'free' ? <Button label="Upgrade plan" onPress={upgrade} /> : null}
       <T style={styles.muted}>{own ? 'Bouse runs on this phone with your own key. Your chat and memory are kept only here. Signing out removes the key, the chat and the Composio link from this phone.' : 'Bouse uses your VOAI account, its plan and its limits.'}</T>
-      <Button kind="danger" label="Sign out" onPress={() => { setAccount(false); onSignOut() }} />
+      <Button kind="danger" label="Sign out" onPress={() => { closeAccount(); onSignOut() }} />
+      </>}
     </Sheet>
   </View></AppsProvider>
 }
@@ -212,6 +224,13 @@ export default function App() {
   }, [signOut])
 
   useEffect(() => { setVibration(settings.vibrate !== false) }, [settings.vibrate])
+  // A plan bought in the browser shows as soon as the person is back.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && api.getToken()) api.getAccount().then((account) => { setUser(account); saveUser(account) }).catch(() => {})
+    })
+    return () => subscription.remove()
+  }, [])
 
   const shown = ready && (fontsLoaded || Boolean(fontError))
   useEffect(() => { if (shown) SplashScreen.hideAsync().catch(() => {}) }, [shown])

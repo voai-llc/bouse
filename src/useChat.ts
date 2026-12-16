@@ -11,7 +11,7 @@ import type { AiEvent } from './sse'
 
 const REJOINS = 3
 export type Status = { text: string; state: 'composing' | 'searching' | 'working' | 'shaping' | 'connecting' }
-export type Problem = { message: string; retry?: (() => void) | null }
+export type Problem = { message: string; retry?: (() => void) | null; /** A bigger plan would have allowed it. */ plan?: boolean }
 /** A message the server refused, to be put back in the box. */
 export type Returned = { text: string; files: PickedFile[] }
 
@@ -258,7 +258,9 @@ export function useChat(onListChanged: () => void, onMissing?: (id: string) => v
         setReturned(giveBack)
         setMessages(previous)
       }
-      setError({ message: failure.message, retry: again })
+      // Writing too quickly is a short wait, not a matter of the plan.
+      const plan = ['AI_CHAT_LIMIT', 'AI_CHAT_PLAN'].includes(failure.code || '') && !/too quickly/i.test(failure.message)
+      setError({ message: failure.message, retry: again, plan })
     }).finally(() => {
       if (timer) clearTimeout(timer)
       if (!current()) return

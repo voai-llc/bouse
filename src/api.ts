@@ -117,7 +117,9 @@ export const renameChat = (id: string, title: string) => json(`/ai/chats/${encod
 export const deleteChat = (id: string) => ownMode() ? local.deleteChat(id) : json(`/ai/chats/${encodeURIComponent(id)}`, { method: 'DELETE' })
 export const rateMessage = (chatId: string, id: string, rating: 'up' | 'down' | null) => ownMode() ? local.rateMessage(chatId, id, rating) : json(`/ai/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(id)}`, { method: 'PATCH', body: { rating } })
 export const stopAnswer = (chatId: string) => ownMode() ? local.stopAnswer(chatId) : json(`/ai/chats/${encodeURIComponent(chatId)}/stop`, { method: 'POST', body: {} })
-export const getLimits = () => json<{ plan: string; daily?: Allowance; monthly?: Allowance; images?: any; documents?: any }>('/ai/limits')
+export type Allowances = Allowance & { monthly: Allowance }
+export type Limits = { plan: string; daily: Allowance; monthly: Allowance; images: Allowances; pictures: Allowances; documents: Allowances; files: Allowances }
+export const getLimits = () => json<Limits>('/ai/limits')
 export type CloudFile = { filename: string; size: number; folder: string; kind: string; modifiedAt?: string }
 export const listFiles = async () => (ownMode() ? madeFiles() : (await json<{ files: CloudFile[] }>('/files')).files)
 export const deleteFile = async (name: string) => {

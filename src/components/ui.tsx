@@ -32,6 +32,8 @@ const ICONS = {
   send: 'M12 19V5M6 11l6-6 6 6',
   stop: 'M8 8h8v8H8z',
   back: 'M15 5l-7 7 7 7',
+  chevron: 'M9 5l7 7-7 7',
+  usage: 'M5 20v-7M12 20V4M19 20v-10',
   settings: 'M4 8h9M17 8h3M4 16h3M11 16h9M15 5.5v5M9 13.5v5',
   search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM16.5 16.5L20 20',
   copy: 'M9 9h10v11H9zM5 15V4h10',
@@ -89,7 +91,7 @@ export function Sheet({ visible, onClose, children }: { visible: boolean; onClos
   return <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
     <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
     <Appear offset={60}>
-      <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>{children}</View>
+      <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}><View style={styles.handle} />{children}</View>
     </Appear>
   </Modal>
 }
@@ -100,5 +102,6 @@ const styles = themed(() => StyleSheet.create({
   primary: { backgroundColor: colors.button },
   quiet: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
   backdrop: { flex: 1, backgroundColor: colors.backdrop },
-  sheet: { backgroundColor: colors.raised, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 16, gap: 10 },
+  sheet: { backgroundColor: colors.raised, borderTopLeftRadius: 30, borderTopRightRadius: 30, paddingHorizontal: 16, paddingTop: 10, gap: 12 },
+  handle: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: colors.line, marginBottom: 2 },
 }))

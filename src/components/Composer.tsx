@@ -1,7 +1,7 @@
 // The message box: + for photos, files and apps, the words, and the mic or send.
 import { useEffect, useRef, useState } from 'react'
 import { Image, Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native'
-import { COMPOSIO_NAME, mentionOf, useApps } from '../apps'
+import { CATALOG, COMPOSIO_NAME, mentionOf, useApps } from '../apps'
 import { checkFiles, isImage, MAX_FILES, type PickedFile } from '../attachments'
 import { isRtl } from '../content'
 import { pickFiles, type Source } from '../pickers'
@@ -14,7 +14,8 @@ import { AppLogo } from './AppLogo'
 import { Appear, Springy } from './motion'
 import { Icon, Sheet, T, type IconName } from './ui'
 
-const CHOICES: [Source, IconName, string][] = [['photos', 'photo', 'Photos'], ['camera', 'camera', 'Camera'], ['files', 'file', 'Files']]
+const CHOICES: [Source, IconName, string, string][] = [['camera', 'camera', 'Camera', '#2fb457'], ['photos', 'photo', 'Photos', '#0a7cff'], ['files', 'file', 'Files', '#f08a1c']]
+const KNOWN = CATALOG.flatMap((group) => group.apps)
 
 export function Composer({ chat, onProblem, onApps }: { chat: ReturnType<typeof useChat>; onProblem: (message: string) => void; onApps: () => void }) {
   const apps = useApps()
@@ -88,6 +89,13 @@ export function Composer({ chat, onProblem, onApps }: { chat: ReturnType<typeof 
     change(text.includes(mention) ? text : `${text.trim() ? `${text.trimEnd()} ` : ''}${mention} `)
   }
 
+  // The apps connected in Composio, in the catalogue's order, then any others by their name.
+  const connected = [
+    ...KNOWN.filter((app) => apps.isConnected(app.slug)),
+    ...Object.keys(apps.connections).filter((slug) => apps.isConnected(slug) && !KNOWN.some((app) => app.slug === slug)).map((slug) => ({ slug, name: slug.charAt(0).toUpperCase() + slug.slice(1) })),
+  ]
+  const usable = connected.length ? connected : apps.composio ? [{ slug: 'composio', name: COMPOSIO_NAME }] : []
+
   const ready = Boolean(text.trim() || files.length)
   return <View style={styles.wrap}>
     {files.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.files} keyboardShouldPersistTaps="handled">
@@ -107,7 +115,7 @@ export function Composer({ chat, onProblem, onApps }: { chat: ReturnType<typeof 
         </View>
         <Springy accessibilityRole="button" accessibilityLabel="Done speaking" onPress={dictation.stop} style={[styles.round, styles.send]}><Icon name="check" size={22} color={colors.onMine} /></Springy>
       </> : <>
-        <Springy accessibilityRole="button" accessibilityLabel="Add photos, files or an app" onPress={() => { Keyboard.dismiss(); setMenu(true) }} style={styles.round}>
+        <Springy accessibilityRole="button" accessibilityLabel="Add photos, files or an app" onPress={() => { Keyboard.dismiss(); setMenu(true); apps.refreshConnections() }} style={styles.round}>
           <Icon name="plus" size={26} />
         </Springy>
         <TextInput value={text} onChangeText={change} placeholder="Message" placeholderTextColor={colors.placeholder} multiline maxLength={8000}
@@ -123,21 +131,33 @@ export function Composer({ chat, onProblem, onApps }: { chat: ReturnType<typeof 
       </>}
     </View>
     <Sheet visible={menu} onClose={() => setMenu(false)}>
+      <T weight="bold" style={styles.sheetTitle}>Add to your message</T>
       <View style={styles.choices}>
-        {CHOICES.map(([source, icon, label]) => <Springy key={source} accessibilityRole="button" accessibilityLabel={label} onPress={() => choose(source)} style={styles.choice}>
-          <View style={styles.choiceIcon}><Icon name={icon} size={24} /></View>
-          <T style={styles.choiceLabel}>{label}</T>
+        {CHOICES.map(([source, icon, label, tint]) => <Springy key={source} accessibilityRole="button" accessibilityLabel={label} onPress={() => choose(source)} style={styles.choice}>
+          <View style={[styles.choiceIcon, { backgroundColor: tint }]}><Icon name={icon} size={26} color="#ffffff" /></View>
+          <T weight="medium" style={styles.choiceLabel}>{label}</T>
         </Springy>)}
       </View>
-      <T weight="bold" style={styles.sheetTitle}>Use an app</T>
-      {apps.composio ? <Springy accessibilityRole="button" accessibilityLabel="Use your Composio apps" onPress={() => useApp(COMPOSIO_NAME)} style={styles.app}>
-        <AppLogo slug="composio" name={COMPOSIO_NAME} size={46} />
-        <T numberOfLines={1} style={styles.appName}>{COMPOSIO_NAME}</T>
-      </Springy> : <T style={styles.none}>Sign in to Composio in Apps to use your apps.</T>}
-      <Springy accessibilityRole="button" onPress={() => { setMenu(false); onApps() }} style={styles.more}>
-        <Icon name="plug" size={20} />
-        <T weight="medium">Connect more apps</T>
-      </Springy>
+      <View style={styles.group}>
+        {usable.length ? <>
+          <T style={styles.groupTitle}>Use an app</T>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+            {usable.map((app) => <Springy key={app.slug} accessibilityRole="button" accessibilityLabel={`Use ${app.name}`} onPress={() => useApp(app.name)} style={styles.chip}>
+              <AppLogo slug={app.slug} name={app.name} size={28} />
+              <T weight="medium" style={styles.chipName}>{app.name}</T>
+            </Springy>)}
+          </ScrollView>
+          <View style={styles.divider} />
+        </> : null}
+        <Springy accessibilityRole="button" onPress={() => { setMenu(false); onApps() }} style={styles.row}>
+          <View style={styles.rowIcon}><Icon name="plug" size={20} /></View>
+          <View style={styles.rowWords}>
+            <T weight="medium">{usable.length ? 'Connect more apps' : 'Connect your apps'}</T>
+            <T style={styles.rowNote}>Gmail, Calendar, Drive and more</T>
+          </View>
+          <Icon name="chevron" size={18} color={colors.faint} />
+        </Springy>
+      </View>
     </Sheet>
   </View>
 }
@@ -161,13 +181,19 @@ const styles = themed(() => StyleSheet.create({
   thumbFile: { width: 140, height: 64, borderRadius: 16, backgroundColor: colors.theirs, padding: 10, gap: 4, justifyContent: 'center' },
   thumbName: { fontSize: 12.5 },
   remove: { position: 'absolute', top: -6, right: -6, width: 22, height: 22, borderRadius: 11, backgroundColor: '#48484a', alignItems: 'center', justifyContent: 'center' },
+  sheetTitle: { fontSize: 18, paddingHorizontal: 4 },
   choices: { flexDirection: 'row', gap: 10 },
-  choice: { flex: 1, alignItems: 'center', gap: 8, paddingVertical: 14, borderRadius: 20, backgroundColor: colors.theirs },
-  choiceIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#2c2c2e', alignItems: 'center', justifyContent: 'center' },
-  choiceLabel: { fontSize: 14.5 },
-  sheetTitle: { marginTop: 8, fontSize: 15, color: colors.muted },
-  app: { width: 72, alignItems: 'center', gap: 6 },
-  appName: { fontSize: 12.5, color: colors.muted },
-  none: { color: colors.muted, fontSize: 14.5 },
-  more: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 20, backgroundColor: colors.theirs },
+  choice: { flex: 1, alignItems: 'center', gap: 10, paddingVertical: 18, borderRadius: 24, backgroundColor: colors.theirs },
+  choiceIcon: { width: 54, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center' },
+  choiceLabel: { fontSize: 15 },
+  group: { borderRadius: 24, backgroundColor: colors.theirs, overflow: 'hidden' },
+  groupTitle: { color: colors.muted, fontSize: 13.5, paddingHorizontal: 16, paddingTop: 14 },
+  chips: { gap: 8, paddingHorizontal: 14, paddingVertical: 12 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 7, paddingRight: 14, height: 42, borderRadius: 21, borderWidth: 1, borderColor: colors.line },
+  chipName: { fontSize: 14.5 },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginHorizontal: 16 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 },
+  rowIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line },
+  rowWords: { flex: 1, gap: 2 },
+  rowNote: { color: colors.muted, fontSize: 13.5 },
 }))

@@ -2,13 +2,13 @@
   "expo": {
     "name": "Bouse",
     "slug": "bouse",
-    "version": "1.5.1",
+    "version": "1.5.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "android": {
       "package": "im.voai.bouse",
-      "versionCode": 11,
+      "versionCode": 12,
       "predictiveBackGestureEnabled": true,
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {

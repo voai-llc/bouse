@@ -7,10 +7,12 @@ import { toBubbles } from '../bubbles'
 import { Bubble, type Actions } from '../components/Bubble'
 import { ApprovalCard } from '../components/ApprovalCard'
 import { Composer } from '../components/Composer'
+import { upgrade } from '../components/Limits'
 import { Fade } from '../components/Fade'
 import { Mascot, type Mood } from '../components/Mascot'
 import { Appear, Springy } from '../components/motion'
 import { Icon, T } from '../components/ui'
+import { ownMode } from '../own'
 import { colors, themed } from '../theme'
 import type { useChat } from '../useChat'
 
@@ -94,6 +96,9 @@ export function ChatScreen({ chat, updateReady, onMenu, onApps, onHold }: { chat
       {shownProblem ? <Pressable accessibilityRole="button" onPress={() => { setProblem(''); chat.error?.retry?.() }} style={styles.problem}>
         <T style={styles.problemText}>{shownProblem}{chat.error?.retry && !problem ? '  Tap to try again.' : ''}</T>
       </Pressable> : null}
+      {!problem && chat.error?.plan && !ownMode() ? <Springy accessibilityRole="button" onPress={upgrade} style={styles.upgrade}>
+        <T weight="bold" style={styles.upgradeText}>Upgrade plan</T>
+      </Springy> : null}
       <ApprovalCard />
       <Composer chat={chat} onProblem={setProblem} onApps={onApps} />
     </View>
@@ -118,4 +123,6 @@ const styles = themed(() => StyleSheet.create({
   bottom: { paddingHorizontal: 12, paddingTop: 2, paddingBottom: 8, gap: 8, backgroundColor: colors.background },
   problem: { alignSelf: 'center', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16, backgroundColor: '#2a1414' },
   problemText: { color: colors.danger, fontSize: 14, textAlign: 'center' },
+  upgrade: { alignSelf: 'center', paddingHorizontal: 18, height: 38, borderRadius: 19, justifyContent: 'center', backgroundColor: colors.mine },
+  upgradeText: { color: colors.onMine, fontSize: 14.5 },
 }))
