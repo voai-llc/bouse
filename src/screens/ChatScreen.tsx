@@ -34,7 +34,7 @@ function useMood(chat: ReturnType<typeof useChat>): Mood {
   return hour < 6 || quiet ? 'sleeping' : 'happy'
 }
 
-export function ChatScreen({ chat, onMenu, onApps, onHold }: { chat: ReturnType<typeof useChat>; onMenu: () => void; onApps: () => void; onHold: NonNullable<Actions['onHold']> }) {
+export function ChatScreen({ chat, updateReady, onMenu, onApps, onHold }: { chat: ReturnType<typeof useChat>; updateReady: boolean; onMenu: () => void; onApps: () => void; onHold: NonNullable<Actions['onHold']> }) {
   const insets = useSafeAreaInsets()
   const [problem, setProblem] = useState('')
   const list = useRef<FlatList<Message>>(null)
@@ -70,7 +70,10 @@ export function ChatScreen({ chat, onMenu, onApps, onHold }: { chat: ReturnType<
 
       {/* The header floats over the conversation. */}
       <View pointerEvents="box-none" style={[styles.header, { paddingTop: insets.top + 8 }]}>
-        <Springy accessibilityRole="button" accessibilityLabel="Open the menu" onPress={onMenu} style={styles.headerButton}><Icon name="menu" size={24} /></Springy>
+        <Springy accessibilityRole="button" accessibilityLabel={updateReady ? 'Open the menu. An update is ready' : 'Open the menu'} onPress={onMenu} style={styles.headerButton}>
+          <Icon name="menu" size={24} />
+          {updateReady ? <View style={styles.dot} /> : null}
+        </Springy>
         <View style={styles.who} accessibilityRole="header" pointerEvents="none">
           <View style={styles.avatar}><Mascot size={78} working={chat.busy} mood={mood} /></View>
           <View style={styles.nameChip}><T weight="bold" style={styles.name}>Bouse</T></View>
@@ -103,6 +106,7 @@ const styles = themed(() => StyleSheet.create({
   list: { paddingHorizontal: 14, gap: 14 },
   header: { position: 'absolute', left: 0, right: 0, top: 0, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', paddingHorizontal: 14 },
   headerButton: { width: 54, height: 54, borderRadius: 27, backgroundColor: 'rgba(40,40,43,0.94)', alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.08)' },
+  dot: { position: 'absolute', top: 9, right: 9, width: 10, height: 10, borderRadius: 5, backgroundColor: colors.mine },
   who: { alignItems: 'center', position: 'absolute', left: 0, right: 0, top: 0 },
   avatar: { width: 88, height: 88, borderRadius: 44, backgroundColor: '#000000', alignItems: 'center', justifyContent: 'center', marginTop: 30, borderWidth: 2, borderColor: 'rgba(165,148,255,0.45)' },
   nameChip: { marginTop: -14, paddingHorizontal: 16, paddingVertical: 5, borderRadius: 16, backgroundColor: 'rgba(40,40,43,0.97)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.08)' },

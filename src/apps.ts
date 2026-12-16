@@ -107,6 +107,10 @@ type Apps = {
 const Context = createContext<Apps | null>(null)
 export const useApps = () => useContext(Context)!
 
+// Sign-in pages open in Bouse's own task. In a task of their own, the last page stays alive and
+// the next link only brings it back: after Gmail, Calendar showed Gmail's "connected" page again.
+const openPage = (url: string) => WebBrowser.openBrowserAsync(url, { createTask: false }).catch(() => {})
+
 // The server saves the link when the browser returns from Composio, so the list
 // is read again a few times while the person signs in.
 const CHECK_EVERY = 3000
@@ -201,7 +205,7 @@ export function AppsProvider({ children, onAsk }: { children: ReactNode; onAsk: 
     }
     if (result.server) { await read().catch(() => setComposio(result.server!)); setPending(null); return }
     setPending('checking')
-    await WebBrowser.openBrowserAsync(result.authorizationUrl!).catch(() => {})
+    await openPage(result.authorizationUrl!)
     const mine = ++watching.current
     const until = Date.now() + CHECK_FOR
     while (alive.current && watching.current === mine && Date.now() < until) {
@@ -253,7 +257,7 @@ export function AppsProvider({ children, onAsk }: { children: ReactNode; onAsk: 
   const openLink = useCallback(async (href: string) => {
     if (!isConnectLink(href)) return
     setOpened((old) => ({ ...old, [href]: true }))
-    await WebBrowser.openBrowserAsync(href).catch(() => {})
+    await openPage(href)
     refreshConnections()
   }, [refreshConnections])
 

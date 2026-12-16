@@ -26,6 +26,7 @@ import { clearOwn, loadOwn, ownSettings, saveOwn, type OwnSettings } from './src
 import { unlinkComposio } from './src/local/mcp'
 import * as ownStore from './src/local/store'
 import { madeFolder } from './src/local/tools'
+import { useUpdate } from './src/update'
 import { clearSession, loadChatId, loadDrafts, loadSession, loadSettings, saveChatId, saveSession, saveSettings, saveUser, type Settings } from './src/storage'
 import { colors, fonts, themed } from './src/theme'
 import { useChat } from './src/useChat'
@@ -41,6 +42,7 @@ function Home({ user, settings, onSettings, onSignOut }: { user: User | null; se
   const [tab, setTab] = useState<Tab>('chat')
   const [menu, setMenu] = useState(false)
   const [account, setAccount] = useState(false)
+  const update = useUpdate()
 
   // Everything is one chat. The server knows which it is, so it follows the person to a new phone;
   // the id kept on the phone is only for when the server cannot be reached.
@@ -111,7 +113,7 @@ function Home({ user, settings, onSettings, onSignOut }: { user: User | null; se
     {/* What blurs behind a held message. */}
     <BlurTargetView ref={blurTarget} style={styles.fill}>
     <Animated.View style={[styles.drawer, { width: drawerWidth, transform: [{ translateX: slide.interpolate({ inputRange: [0, 1], outputRange: [-drawerWidth * 0.3, 0] }) }] }]}>
-      <SideMenu tab={tab} name={user?.name} hasChat={Boolean(chat.chatId || chat.messages.length)} onTab={show}
+      <SideMenu tab={tab} name={user?.name} update={update} hasChat={Boolean(chat.chatId || chat.messages.length)} onTab={show}
         onDeleteChat={async () => { await deleteChat(); show('chat') }} onAccount={() => setAccount(true)} />
     </Animated.View>
 
@@ -122,7 +124,7 @@ function Home({ user, settings, onSettings, onSignOut }: { user: User | null; se
       <View style={styles.page}>
         {/* Each tab stays mounted, so it keeps its place. */}
         <View style={[styles.fill, tab !== 'chat' && styles.hidden]}>
-          <ChatScreen chat={chat} onMenu={() => setMenu(true)} onApps={() => show('apps')} onHold={(message, layout) => { Keyboard.dismiss(); setHeld({ message, layout }) }} />
+          <ChatScreen chat={chat} updateReady={Boolean(update)} onMenu={() => setMenu(true)} onApps={() => show('apps')} onHold={(message, layout) => { Keyboard.dismiss(); setHeld({ message, layout }) }} />
         </View>
         {tab === 'apps' ? <Appear offset={8} style={styles.fill}><AppsScreen /></Appear> : null}
         {tab === 'files' ? <Appear offset={8} style={styles.fill}><FilesScreen /></Appear> : null}

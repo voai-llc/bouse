@@ -7,6 +7,7 @@ import { Mascot } from '../components/Mascot'
 import { Springy } from '../components/motion'
 import { Button, Icon, Sheet, T, type IconName } from '../components/ui'
 import { colors, fonts, themed } from '../theme'
+import type { Update } from '../update'
 
 export type Tab = 'chat' | 'apps' | 'files'
 export const TABS: [Tab, IconName, string][] = [['chat', 'bubble', 'Chat'], ['apps', 'apps', 'Apps'], ['files', 'folder', 'Files']]
@@ -14,6 +15,8 @@ export const TABS: [Tab, IconName, string][] = [['chat', 'bubble', 'Chat'], ['ap
 type Props = {
   tab: Tab
   name?: string
+  /** A newer release of Bouse, when there is one. */
+  update: Update | null
   hasChat: boolean
   onTab: (tab: Tab) => void
   /** Deletes the chat on the server; the next message starts a new one. */
@@ -21,7 +24,7 @@ type Props = {
   onAccount: () => void
 }
 
-export function SideMenu({ tab, name, hasChat, onTab, onDeleteChat, onAccount }: Props) {
+export function SideMenu({ tab, name, update, hasChat, onTab, onDeleteChat, onAccount }: Props) {
   const insets = useSafeAreaInsets()
   const [asking, setAsking] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -44,6 +47,13 @@ export function SideMenu({ tab, name, hasChat, onTab, onDeleteChat, onAccount }:
       <Mascot size={44} />
       <T weight="bold" style={styles.title}>Bouse</T>
     </View>
+    {update ? <View style={styles.update}>
+      <Springy accessibilityRole="button" accessibilityState={{ disabled: update.progress !== null }} onPress={update.install} style={styles.updateButton}>
+        <Icon name="download" size={22} color={colors.onMine} />
+        <T weight="bold" numberOfLines={1} style={styles.updateText}>{update.progress === null ? `Update to ${update.version}` : `Downloading ${update.progress}%`}</T>
+      </Springy>
+      <T style={update.problem ? styles.problem : styles.note}>{update.problem || 'The first time, Android asks you to allow installs from Bouse.'}</T>
+    </View> : null}
     <T style={styles.section}>TABS</T>
     {TABS.map(([key, icon, label]) => <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: tab === key }} onPress={() => onTab(key)}
       style={({ pressed }) => [styles.row, tab === key && styles.rowOn, pressed && styles.pressed]}>
@@ -88,6 +98,9 @@ const styles = themed(() => StyleSheet.create({
   note: { color: colors.muted, fontSize: 14, lineHeight: 20, paddingHorizontal: 14, marginTop: 4 },
   problem: { color: colors.danger, fontSize: 14 },
   fill: { flex: 1 },
+  update: { gap: 8, marginBottom: 18 },
+  updateButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, minHeight: 52, borderRadius: 26, backgroundColor: colors.mine },
+  updateText: { color: colors.onMine, fontSize: 17 },
   account: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 56, paddingHorizontal: 18, borderRadius: 28, backgroundColor: colors.theirs },
   accountText: { fontSize: 17, flex: 1 },
 }))

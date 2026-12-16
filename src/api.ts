@@ -182,7 +182,7 @@ export type McpServer = { id: string; name: string; host: string; auth: 'none' |
 export const getApps = () => json<AppsStatus>('/ai/mcp')
 export const listServers = async () => (await json<{ allowed: boolean; servers: McpServer[] }>('/ai/mcp/servers'))
 /** Adds a server by its link: `{ server }` when ready, or `{ authorizationUrl }` to sign in first. */
-export const addServer = (details: { url: string; name: string; allowChanges: boolean }) => json<{ server?: McpServer; authorizationUrl?: string }>('/ai/mcp/servers', { method: 'POST', body: details })
+export const addServer = (details: { url: string; name: string; allowChanges: boolean }) => json<{ server?: McpServer; authorizationUrl?: string }>('/ai/mcp/servers', { method: 'POST', body: { ...details, returnTo: 'bouse' } })
 export const updateServer = (id: string, change: { allowChanges: boolean }) => json(`/ai/mcp/servers/${encodeURIComponent(id)}`, { method: 'PATCH', body: change })
 export const removeServer = (id: string) => json(`/ai/mcp/servers/${encodeURIComponent(id)}`, { method: 'DELETE' })
 /** For the linked Composio account: each named app's status there ("active" when connected). */

@@ -18,7 +18,7 @@ export function ConnectCard({ slug, name, href, compact }: { slug: string; name:
   const busy = !href && !apps.composio && Boolean(apps.pending)
   const label = connected ? 'Connected'
     : busy ? (apps.pending === 'checking' ? 'Signing in to Composio...' : 'Opening...')
-      : opened ? 'Opened. Finish in the browser' : started && !href ? 'Finish connecting' : 'Connect'
+      : opened ? 'Open again' : started && !href ? 'Finish connecting' : 'Connect'
   const press = () => {
     if (busy || connected) return
     setProblem('')

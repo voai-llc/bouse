@@ -29,6 +29,8 @@ Built with Expo (React Native) and TypeScript.
 
 Download the APK from [bouse.voai.im](https://bouse.voai.im) or from [Releases](https://github.com/voai-llc/bouse/releases). It is for 64-bit Android phones (arm64).
 
+From 1.5.1, Bouse offers each new release in its menu. A release is found when it is tagged `vX.Y.Z`, holds one `.apk`, and is not a draft or prerelease.
+
 ## Two ways to use it
 
 **Your own AI key.** No account needed. Bouse runs on your phone with any OpenAI-compatible provider: DeepSeek, OpenAI, OpenRouter, Groq, or your own server.
