@@ -11,12 +11,13 @@ import { upgrade } from '../components/Limits'
 import { Fade } from '../components/Fade'
 import { Mascot, type Mood } from '../components/Mascot'
 import { Appear, Springy } from '../components/motion'
+import { Welcome } from '../components/Welcome'
 import { Icon, T } from '../components/ui'
 import { ownMode } from '../own'
 import { colors, themed } from '../theme'
 import type { useChat } from '../useChat'
 
-const INVITE = 'I use Bouse, an assistant that gets things done in my apps. Make a VOAI account to try it: https://www.voai.im'
+const INVITE = 'I use Bouse, an assistant that gets things done in my apps. Get it for Android: https://bouse.voai.im'
 
 const QUIET = 3 * 60 * 60 * 1000
 
@@ -36,7 +37,7 @@ function useMood(chat: ReturnType<typeof useChat>): Mood {
   return hour < 6 || quiet ? 'sleeping' : 'happy'
 }
 
-export function ChatScreen({ chat, updateReady, onMenu, onApps, onHold }: { chat: ReturnType<typeof useChat>; updateReady: boolean; onMenu: () => void; onApps: () => void; onHold: NonNullable<Actions['onHold']> }) {
+export function ChatScreen({ chat, name, known, updateReady, onMenu, onApps, onHold }: { chat: ReturnType<typeof useChat>; name?: string; /** The chat on the server has been looked for. */ known: boolean; updateReady: boolean; onMenu: () => void; onApps: () => void; onHold: NonNullable<Actions['onHold']> }) {
   const insets = useSafeAreaInsets()
   const [problem, setProblem] = useState('')
   const list = useRef<FlatList<Message>>(null)
@@ -55,7 +56,7 @@ export function ChatScreen({ chat, updateReady, onMenu, onApps, onHold }: { chat
 
   return <KeyboardAvoidingView style={styles.screen} behavior="padding">
     <View style={styles.screen}>
-      {/* A new chat shows nothing at all until the first message. */}
+      {/* A new chat offers messages to start with. */}
       {chat.loading ? <View style={styles.center}><ActivityIndicator color={colors.muted} /></View>
         : shown.length ? <FlatList ref={list} inverted data={reversed} keyExtractor={(item) => item.key || item.id}
           keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive"
@@ -64,7 +65,8 @@ export function ChatScreen({ chat, updateReady, onMenu, onApps, onHold }: { chat
           renderItem={({ item }) => <Bubble message={item} chatId={chat.chatId} status={item.status === 'writing' ? chat.status : null} thought={item.status === 'writing' ? chat.thought : ''}
             onRetry={item === lastAnswer && !chat.busy && chat.chatId ? chat.regenerate : undefined} onProblem={setProblem}
             onSuggest={item === lastAnswer && !chat.busy ? (text) => chat.ask(text) : undefined} onHold={onHold} />} />
-          : <View style={styles.screen} />}
+          : known && !chat.chatId ? <Welcome name={name} top={top} onSend={(words) => chat.ask(words)} onApps={onApps} />
+            : <View style={styles.screen} />}
 
       {/* Soft shadows at the top and bottom, so messages fade under the header and the box. */}
       <Fade from="top" height={insets.top + 132} />

@@ -12,6 +12,9 @@ import type { User } from './src/api'
 import { AppsProvider } from './src/apps'
 import { Fade } from './src/components/Fade'
 import { HoldMenu, type Held } from './src/components/HoldMenu'
+import { NewsSheet } from './src/components/NewsSheet'
+import { useNews } from './src/news'
+import { forgetPush, usePush } from './src/push'
 import { PageViewer } from './src/components/PageViewer'
 import { Appear, reducedMotion, Springy } from './src/components/motion'
 import { Button, Icon, Sheet, T } from './src/components/ui'
@@ -52,18 +55,22 @@ function Home({ user, settings, onSettings, onSignOut }: { user: User | null; se
   // the id kept on the phone is only for when the server cannot be reached.
   const chat = useChat(() => {}, () => { saveChatId(null) })
   const restored = useRef(false)
+  // An empty chat offers ways to start only once it is known to be empty.
+  const [known, setKnown] = useState(false)
   useEffect(() => {
     api.bouseChat()
       .then(async (found) => {
         restored.current = true
         await saveChatId(found?.id || null)
         if (found && !chat.chatId) await chat.openChat(found.id)
+        setKnown(true)
         // Bouse may have something to say first.
         setTimeout(chat.hello, 1200)
       })
       .catch(() => loadChatId().then((id) => {
         restored.current = true
         if (id && !chat.chatId) chat.openChat(id)
+        setKnown(true)
       }))
   }, [])
   useEffect(() => { if (restored.current && chat.chatId) saveChatId(chat.chatId) }, [chat.chatId])
@@ -75,6 +82,7 @@ function Home({ user, settings, onSettings, onSignOut }: { user: User | null; se
   // A held message, with the chat blurred behind it.
   const [held, setHeld] = useState<Held | null>(null)
   const blurTarget = useRef<ComponentRef<typeof View>>(null)
+  const whatsNew = useNews(!account && !menu && !held)
   const deleteChat = async () => {
     const id = chat.chatId
     if (chat.busy) chat.stop()
@@ -112,12 +120,14 @@ function Home({ user, settings, onSettings, onSignOut }: { user: User | null; se
 
   // Connecting an app from the Apps tab asks Bouse for the app's sign-in link in the chat.
   const askInChat = (text: string) => { setTab('chat'); setMenu(false); chat.ask(text) }
+  // Asked about after the first answer, and never over the news.
+  usePush(!whatsNew.news && !chat.busy && chat.messages.some((message) => message.role === 'assistant'), () => { closeAccount(); show('chat') })
 
   return <AppsProvider onAsk={askInChat}><View style={styles.app}>
     {/* What blurs behind a held message. */}
     <BlurTargetView ref={blurTarget} style={styles.fill}>
     <Animated.View style={[styles.drawer, { width: drawerWidth, transform: [{ translateX: slide.interpolate({ inputRange: [0, 1], outputRange: [-drawerWidth * 0.3, 0] }) }] }]}>
-      <SideMenu tab={tab} name={user?.name} update={update} hasChat={Boolean(chat.chatId || chat.messages.length)} onTab={show}
+      <SideMenu name={user?.name} update={update} hasChat={Boolean(chat.chatId || chat.messages.length)}
         onDeleteChat={async () => { await deleteChat(); show('chat') }} onAccount={() => setAccount(true)} />
     </Animated.View>
 
@@ -128,7 +138,7 @@ function Home({ user, settings, onSettings, onSignOut }: { user: User | null; se
       <View style={styles.page}>
         {/* Each tab stays mounted, so it keeps its place. */}
         <View style={[styles.fill, tab !== 'chat' && styles.hidden]}>
-          <ChatScreen chat={chat} updateReady={Boolean(update)} onMenu={() => setMenu(true)} onApps={() => show('apps')} onHold={(message, layout) => { Keyboard.dismiss(); setHeld({ message, layout }) }} />
+          <ChatScreen chat={chat} name={user?.name} known={known} updateReady={Boolean(update)} onMenu={() => setMenu(true)} onApps={() => show('apps')} onHold={(message, layout) => { Keyboard.dismiss(); setHeld({ message, layout }) }} />
         </View>
         {tab === 'apps' ? <Appear offset={8} style={styles.fill}><AppsScreen /></Appear> : null}
         {tab === 'files' ? <Appear offset={8} style={styles.fill}><FilesScreen /></Appear> : null}
@@ -136,7 +146,8 @@ function Home({ user, settings, onSettings, onSignOut }: { user: User | null; se
       </View>
       <View style={[styles.tabs, { paddingBottom: Math.max(insets.bottom, 10) }]}>
         {TABS.map(([key, icon, label]) => <Springy key={key} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: tab === key }} onPress={() => show(key)} style={styles.tab}>
-          <Icon name={icon} size={28} color={tab === key ? colors.text : colors.faint} filled={key === 'chat' && tab === key} />
+          <Icon name={icon} size={26} color={tab === key ? colors.text : colors.faint} filled={key === 'chat' && tab === key} />
+          <T weight="medium" style={[styles.tabLabel, tab === key && styles.tabLabelOn]}>{label}</T>
         </Springy>)}
       </View>
       {menu ? <Pressable accessibilityLabel="Close the menu" onPress={() => setMenu(false)} style={StyleSheet.absoluteFill} /> : null}
@@ -144,6 +155,8 @@ function Home({ user, settings, onSettings, onSignOut }: { user: User | null; se
     </BlurTargetView>
     <PageViewer />
     <HoldMenu held={held} blurTarget={blurTarget} onClose={() => setHeld(null)} onReact={chat.react} onReport={(message) => chat.rate(message, 'down')} />
+
+    <NewsSheet news={whatsNew.news} onClose={whatsNew.close} />
 
     <Sheet visible={account} onClose={closeAccount}>
       {limits ? <Limits onBack={() => setLimits(false)} /> : <>
@@ -189,6 +202,8 @@ export default function App() {
   const [step, setStep] = useState<Step>('welcome')
 
   const signOut = useCallback(async (message = '') => {
+    // While the session is still here: this phone stops being told about its answers.
+    forgetPush()
     api.setToken(null)
     setNotice(message)
     setStep('welcome')
@@ -277,7 +292,9 @@ const styles = themed(() => StyleSheet.create({
   main: { flex: 1, backgroundColor: colors.background, overflow: 'hidden' },
   page: { flex: 1 },
   tabs: { flexDirection: 'row', justifyContent: 'space-around', paddingTop: 10, backgroundColor: colors.bar },
-  tab: { width: 72, height: 46, alignItems: 'center', justifyContent: 'center' },
+  tab: { width: 72, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  tabLabel: { fontSize: 12, color: colors.faint },
+  tabLabelOn: { color: colors.text },
   accountHead: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 6 },
   initial: { width: 46, height: 46, borderRadius: 23, backgroundColor: colors.bouse, alignItems: 'center', justifyContent: 'center' },
   initialText: { color: '#2a1a10', fontSize: 20 },

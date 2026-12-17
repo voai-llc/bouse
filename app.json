@@ -2,13 +2,14 @@
   "expo": {
     "name": "Bouse",
     "slug": "bouse",
-    "version": "1.5.2",
+    "version": "1.6.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "android": {
       "package": "im.voai.bouse",
-      "versionCode": 12,
+      "googleServicesFile": "./google-services.json",
+      "versionCode": 14,
       "predictiveBackGestureEnabled": true,
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
@@ -65,6 +66,13 @@
         }
       ],
       "./plugins/withReleaseSigning",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#a594ff"
+        }
+      ],
       "expo-asset",
       "./plugins/withArm64Only",
       "./plugins/withAnimatedWebp"

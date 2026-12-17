@@ -24,7 +24,7 @@ export function SignInScreen({ step, onStep, notice, onSignedIn, onOwnKey }: { s
   const insets = useSafeAreaInsets()
   // Bouse fills the room the name and the two buttons leave, and never more than the screen is wide.
   const screen = useWindowDimensions()
-  const room = screen.height - insets.top - insets.bottom - 330
+  const room = screen.height - insets.top - insets.bottom - 420
   const bodyWidth = Math.max(120, Math.min(screen.width * 0.62, 300, room / BODY_RATIO))
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -73,6 +73,9 @@ export function SignInScreen({ step, onStep, notice, onSignedIn, onOwnKey }: { s
     if (attempt.current === mine) throw new Error('Google sign-in took too long. Try again.')
   })
 
+  const stopWaiting = () => { attempt.current++; setBusy('') }
+  const terms = (by: string) => <T style={styles.small}>{by} you accept the <T style={[styles.small, styles.link]} onPress={() => Linking.openURL(`${SITE}/terms`)}>Terms</T> and <T style={[styles.small, styles.link]} onPress={() => Linking.openURL(`${SITE}/privacy`)}>Privacy Policy</T>.</T>
+
   const valid = /^\S+@\S+\.\S+$/.test(email.trim())
   const logIn = () => run('form', async () => {
     const session = await api.login(email.trim(), password)
@@ -89,8 +92,8 @@ export function SignInScreen({ step, onStep, notice, onSignedIn, onOwnKey }: { s
     await onSignedIn(session.token, session.user)
   })
 
-  const googleButton = <Button kind="quiet" label={busy === 'google' ? 'Waiting for Google...' : 'Continue with Google'} disabled={Boolean(busy)} onPress={google}
-    icon={<T weight="bold" style={styles.g}>G</T>} />
+  const googleButton = (kind: 'primary' | 'quiet') => <Button kind={kind} label={busy === 'google' ? 'Waiting for Google...' : 'Continue with Google'} disabled={Boolean(busy)} onPress={google}
+    icon={<T weight="bold" style={[styles.g, kind === 'primary' && { color: colors.onStrong }]}>G</T>} />
 
   return <View style={styles.screen}>
     <KeyboardAvoidingView style={styles.screen} behavior="padding">
@@ -99,12 +102,17 @@ export function SignInScreen({ step, onStep, notice, onSignedIn, onOwnKey }: { s
           <Appear offset={28} style={styles.hero}>
             <Image source={FULL_BODY} style={{ width: bodyWidth, height: bodyWidth * BODY_RATIO }} resizeMode="contain" accessibilityIgnoresInvertColors />
             <T weight="bold" style={styles.brand}>Bouse</T>
+            <T style={styles.lead}>An assistant that gets things done for you.</T>
           </Appear>
           <Appear delay={140} style={styles.actions}>
             {notice || error ? <T style={styles.error}>{error || notice}</T> : null}
-            <Button label="Continue with VOAI" onPress={() => onStep('login')}
-              icon={<Image source={require('../../assets/voai-logo.png')} style={[styles.logo, { tintColor: colors.onStrong }]} />} />
-            <Button kind="quiet" label="Use your own API key" onPress={() => onStep('own')} icon={<Icon name="plug" size={20} />} />
+            {googleButton('primary')}
+            <Button kind="quiet" label="Continue with email" onPress={() => { stopWaiting(); onStep('login') }}
+              icon={<Image source={require('../../assets/voai-logo.png')} style={[styles.logo, { tintColor: colors.text }]} />} />
+            {busy === 'google'
+              ? <T style={styles.switch} onPress={stopWaiting}>Stop waiting for Google</T>
+              : <T style={styles.switch} onPress={() => onStep('own')}>Or <T weight="bold" style={styles.link}>use your own API key</T></T>}
+            {terms('By continuing')}
           </Appear>
         </> : <>
           <Appear key={`head-${step}`} style={styles.formHead}>
@@ -122,11 +130,11 @@ export function SignInScreen({ step, onStep, notice, onSignedIn, onOwnKey }: { s
             {error ? <T style={styles.error}>{error}</T> : null}
             {step === 'login' && <Button label="Log in" busy={busy === 'form'} disabled={!valid || !password || Boolean(busy)} onPress={logIn} />}
             {step === 'signup' && <Button label="Send code" busy={busy === 'form'} disabled={!valid || password.length < 6 || Boolean(busy)} onPress={sendCode} />}
-            {step === 'signup' && <T style={styles.small}>Use at least 6 characters. By creating an account you accept the <T style={[styles.small, styles.link]} onPress={() => Linking.openURL(`${SITE}/terms`)}>Terms</T> and <T style={[styles.small, styles.link]} onPress={() => Linking.openURL(`${SITE}/privacy`)}>Privacy Policy</T>.</T>}
+            {step === 'signup' && terms('Use at least 6 characters. By creating an account')}
             {step === 'code' && <Button label="Create account" busy={busy === 'form'} disabled={code.trim().length < 4 || Boolean(busy)} onPress={create} />}
             {step === 'login' && <T style={styles.switch}>New here? <T weight="bold" style={styles.link} onPress={() => onStep('signup')}>Create an account</T></T>}
             {step === 'login' && <T style={styles.switch} onPress={() => Linking.openURL(`${SITE}/login`)}>Forgot your password? <T weight="bold" style={styles.link}>Reset it</T></T>}
-            {step !== 'code' && googleButton}
+            {step !== 'code' && googleButton('quiet')}
             <Button kind="quiet" label="Back" onPress={() => { attempt.current++; setBusy(''); onStep(step === 'code' ? 'signup' : step === 'signup' ? 'login' : 'welcome') }} />
           </Appear>
         </>}

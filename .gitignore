@@ -47,3 +47,7 @@ releases/
 /android
 /ios
 build.log
+
+# Firebase setup stays out of this public repository
+google-services.json
+*firebase*adminsdk*.json

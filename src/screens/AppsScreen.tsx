@@ -2,11 +2,12 @@
 // Composio has more than a thousand apps, not only the ones listed here.
 import { ownMode } from '../own'
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Linking, RefreshControl, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native'
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { appName, CATALOG, useApps } from '../apps'
 import { AppLogo } from '../components/AppLogo'
 import { ConnectCard } from '../components/ConnectCard'
+import { upgrade } from '../components/Limits'
 import { Appear, Springy } from '../components/motion'
 import { Icon, T } from '../components/ui'
 import { colors, fonts, themed } from '../theme'
@@ -80,8 +81,8 @@ export function AppsScreen() {
       <Icon name="bolt" size={20} color={colors.bouse} />
       <View style={styles.fill}>
         <T weight="medium">Apps are part of VOAI Plus and above</T>
-        <T style={styles.small}>Upgrade your VOAI plan on voai.im to connect apps. Chatting with Bouse works on every plan.</T>
-        <T weight="bold" style={styles.linkInline} onPress={() => Linking.openURL('https://www.voai.im').catch(() => {})}>Open voai.im</T>
+        <T style={styles.small}>Upgrade your VOAI plan to connect apps. Chatting with Bouse works on every plan.</T>
+        <T weight="bold" style={styles.linkInline} onPress={upgrade}>See plans</T>
       </View>
     </View> : null}
     {apps.error && !plan ? <T style={styles.error}>{apps.error}</T> : null}

@@ -10,6 +10,8 @@ const DRAFTS = 'bouse.drafts'
 const SETTINGS = 'bouse.settings'
 // Everything is one chat with Bouse: this is its id, until the person deletes it.
 const CHAT = 'bouse.chat'
+// The notices already shown on this phone. Signing out keeps them.
+const NEWS = 'bouse.news.seen'
 
 async function read<T>(key: string, fallback: T): Promise<T> {
   try {
@@ -58,6 +60,14 @@ export function setDraft(chatId: string | null, text: string) {
 export type Settings = { vibrate?: boolean; voice?: string }
 export const loadSettings = () => read<Settings>(SETTINGS, {})
 export const saveSettings = (settings: Settings) => write(SETTINGS, settings)
+
+export const loadSeenNews = () => read<string[]>(NEWS, [])
+export const saveSeenNews = async (id: string) => write(NEWS, [...(await loadSeenNews()).filter((old) => old !== id), id].slice(-20))
+
+// Whether notifications have been asked for on this phone.
+const PUSH_ASKED = 'bouse.push.asked'
+export const loadPushAsked = () => read<boolean>(PUSH_ASKED, false)
+export const savePushAsked = () => write(PUSH_ASKED, true)
 
 export const loadChatId = () => read<string | null>(CHAT, null)
 export const saveChatId = (id: string | null) => (id ? write(CHAT, id) : AsyncStorage.removeItem(CHAT).catch(() => {}))

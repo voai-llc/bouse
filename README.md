@@ -64,6 +64,8 @@ cd android && ./gradlew assembleRelease
 
 The build is for arm64 phones only (`plugins/withArm64Only.js`). Release builds are signed with your own key: point `VOAI_SIGNING_PROPERTIES` at a properties file (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`), or put it at `~/.voai-signing/voai-release.properties`. No key is in the repo.
 
+Notifications use Firebase Cloud Messaging. Before `prebuild`, put your own Firebase project's `google-services.json` for `im.voai.bouse` in the project root; it is not in the repo.
+
 ## Tests
 
 ```sh

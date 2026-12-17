@@ -1,8 +1,9 @@
-// The side menu: the tabs, deleting the chat, and the account. Everything with
-// Bouse is one chat, so there is no list of chats.
+// The side menu: updating, feedback, deleting the chat, and the account. Everything with
+// Bouse is one chat, so there is no list of chats. The tabs are along the bottom.
 import { useState } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { Linking, Pressable, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import app from '../../app.json'
 import { Mascot } from '../components/Mascot'
 import { Springy } from '../components/motion'
 import { Button, Icon, Sheet, T, type IconName } from '../components/ui'
@@ -12,23 +13,25 @@ import type { Update } from '../update'
 export type Tab = 'chat' | 'apps' | 'files'
 export const TABS: [Tab, IconName, string][] = [['chat', 'bubble', 'Chat'], ['apps', 'apps', 'Apps'], ['files', 'folder', 'Files']]
 
+const SUPPORT = 'support@voai.us'
+const FEEDBACK = `mailto:${SUPPORT}?subject=${encodeURIComponent(`Bouse ${app.expo.version} feedback`)}&body=${encodeURIComponent('What did you try to do?\n\n\nWhat did not work, or annoyed you?\n\n')}`
+
 type Props = {
-  tab: Tab
   name?: string
   /** A newer release of Bouse, when there is one. */
   update: Update | null
   hasChat: boolean
-  onTab: (tab: Tab) => void
   /** Deletes the chat on the server; the next message starts a new one. */
   onDeleteChat: () => Promise<void>
   onAccount: () => void
 }
 
-export function SideMenu({ tab, name, update, hasChat, onTab, onDeleteChat, onAccount }: Props) {
+export function SideMenu({ name, update, hasChat, onDeleteChat, onAccount }: Props) {
   const insets = useSafeAreaInsets()
   const [asking, setAsking] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [problem, setProblem] = useState('')
+  const [noMail, setNoMail] = useState(false)
 
   const remove = async () => {
     setDeleting(true)
@@ -54,12 +57,13 @@ export function SideMenu({ tab, name, update, hasChat, onTab, onDeleteChat, onAc
       </Springy>
       <T style={update.problem ? styles.problem : styles.note}>{update.problem || 'The first time, Android asks you to allow installs from Bouse.'}</T>
     </View> : null}
-    <T style={styles.section}>TABS</T>
-    {TABS.map(([key, icon, label]) => <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: tab === key }} onPress={() => onTab(key)}
-      style={({ pressed }) => [styles.row, tab === key && styles.rowOn, pressed && styles.pressed]}>
-      <Icon name={icon} size={26} filled={key === 'chat' && tab === key} />
-      <T weight="medium" style={styles.rowText}>{label}</T>
-    </Pressable>)}
+    <T style={styles.section}>HELP US</T>
+    <Pressable accessibilityRole="button" onPress={() => { setNoMail(false); Linking.openURL(FEEDBACK).catch(() => setNoMail(true)) }}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+      <Icon name="flag" size={26} />
+      <T weight="medium" style={styles.rowText}>Send feedback</T>
+    </Pressable>
+    <T selectable style={styles.note}>{noMail ? `No email app was found. Write to ${SUPPORT}.` : 'Tell us what did not work or what you want next.'}</T>
     <View style={styles.rule} />
     <T style={styles.section}>CHAT</T>
     <Pressable accessibilityRole="button" disabled={!hasChat} onPress={() => setAsking(true)}
@@ -89,7 +93,6 @@ const styles = themed(() => StyleSheet.create({
   title: { fontSize: 30, fontFamily: fonts.heading, letterSpacing: -0.6 },
   section: { color: colors.faint, fontSize: 13.5, fontFamily: fonts.medium, letterSpacing: 0.6, paddingHorizontal: 12, marginBottom: 6, marginTop: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 14, height: 52, borderRadius: 18 },
-  rowOn: { backgroundColor: colors.drawerActive },
   pressed: { opacity: 0.7 },
   off: { opacity: 0.4 },
   rowText: { fontSize: 19 },

@@ -120,6 +120,11 @@ export const stopAnswer = (chatId: string) => ownMode() ? local.stopAnswer(chatI
 export type Allowances = Allowance & { monthly: Allowance }
 export type Limits = { plan: string; daily: Allowance; monthly: Allowance; images: Allowances; pictures: Allowances; documents: Allowances; files: Allowances }
 export const getLimits = () => json<Limits>('/ai/limits')
+/** The newest "What's new" notice for this account, or null. */
+export const getNews = () => json<{ news: { id: string; title: string; body: string; image: string } | null }>('/bouse/news')
+// The phone to notify when an answer is ready.
+export const addPushToken = (token: string) => json('/bouse/push-token', { method: 'POST', body: { token } })
+export const removePushToken = (token: string) => json('/bouse/push-token', { method: 'DELETE', body: { token } })
 export type CloudFile = { filename: string; size: number; folder: string; kind: string; modifiedAt?: string }
 export const listFiles = async () => (ownMode() ? madeFiles() : (await json<{ files: CloudFile[] }>('/files')).files)
 export const deleteFile = async (name: string) => {
